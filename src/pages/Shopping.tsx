@@ -1,7 +1,6 @@
 import { IconCheck, IconX } from '../components/icons';
 import { IngredientSearch } from '../components/IngredientSearch';
-import { getIngredient } from '../data/ingredients';
-import { estimateCost } from '../lib/matching';
+import { boughtAmount, estimateCost } from '../lib/matching';
 import type { ShoppingItem } from '../lib/types';
 import { formatQuantity } from '../lib/units';
 import { itemName, useData } from '../store/DataContext';
@@ -19,9 +18,7 @@ export function Shopping() {
       done.map((d) => ({
         ingredient_id: d.ingredient_id,
         name: d.name,
-        // Kupujemy całe opakowania: bez podanej ilości zakładamy jedno opakowanie.
-        amount: d.amount ?? getIngredient(d.ingredient_id)?.pack ?? null,
-        unit: d.amount != null ? d.unit : (getIngredient(d.ingredient_id)?.unit ?? null),
+        ...boughtAmount(d),
       })),
     );
     await removeFromShopping(done.map((d) => d.id));

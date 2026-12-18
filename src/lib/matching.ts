@@ -1,6 +1,6 @@
 import { getIngredient } from '../data/ingredients';
 import { convert } from './units';
-import type { FridgeItem, Recipe, RecipeIngredient, Unit } from './types';
+import type { FridgeItem, Recipe, RecipeIngredient, ShoppingItem, Unit } from './types';
 
 export interface MissingItem {
   ri: RecipeIngredient;
@@ -215,3 +215,17 @@ export function consumeFromFridge(recipe: Recipe, fridge: FridgeItem[], servings
   }
   return { update, remove, unknown: [...unknown].filter((id) => !touched.has(id)) };
 }
+
+/**
+ * Ile faktycznie trafia do lodówki: w sklepie kupuje się całe opakowania,
+ * więc 340 g mąki to 1 kg, a 16 jajek to 20. Bez ilości: jedno opakowanie.
+ */
+export function boughtAmount(d: Pick<ShoppingItem, 'ingredient_id' | 'amount' | 'unit'>): { amount: number | null; unit: ShoppingItem['unit'] } {
+  const ing = getIngredient(d.ingredient_id);
+  if (d.amount == null) return ing?.pack ? { amount: ing.pack, unit: ing.unit } : { amount: null, unit: null };
+  if (!ing?.pack || !d.unit || ing.unit === 'opak') return { amount: d.amount, unit: d.unit };
+  const inIng = convert(d.amount, d.unit, ing.unit);
+  if (inIng == null) return { amount: d.amount, unit: d.unit };
+  return { amount: Math.max(1, Math.ceil(inIng / ing.pack - 0.001)) * ing.pack, unit: ing.unit };
+}
+

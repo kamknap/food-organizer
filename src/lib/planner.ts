@@ -42,11 +42,14 @@ export interface Cooked {
   servings: number;
 }
 
-/** Ugotowane dania z planu (bez resztek), z dopasowanymi przepisami. */
-export function cookedFromPlan(plan: PlanItem[], recipes: Recipe[]): Cooked[] {
+/**
+ * Ugotowane dania z planu (bez resztek), z dopasowanymi przepisami. Dni
+ * przed `from` pomijamy: te dania już zjedzono, a lodówka jest po nich.
+ */
+export function cookedFromPlan(plan: PlanItem[], recipes: Recipe[], from = ''): Cooked[] {
   const byId = new Map(recipes.map((r) => [r.id, r]));
   return [...plan]
-    .filter((p) => !p.leftover_of)
+    .filter((p) => !p.leftover_of && p.day >= from)
     .sort((a, b) => a.day.localeCompare(b.day) || mealOrder(a.meal) - mealOrder(b.meal))
     .flatMap((p) => {
       const recipe = byId.get(p.recipe_id);

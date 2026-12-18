@@ -158,3 +158,18 @@ describe('przeliczanie przy odejmowaniu', () => {
     expect(consumeFromFridge(recipe('olej', 1, 'łyżeczka'), [fridge('olej', 500, 'ml')], 2).update[0].amount).toBeCloseTo(495);
   });
 });
+
+describe('zakupy do lodówki', () => {
+  it('kupione trafiają w całych opakowaniach', async () => {
+    const { boughtAmount } = await import('../matching');
+    expect(boughtAmount({ ingredient_id: 'maka', amount: 340, unit: 'g' })).toEqual({ amount: 1000, unit: 'g' });
+    expect(boughtAmount({ ingredient_id: 'jajka', amount: 16, unit: 'szt' })).toEqual({ amount: 20, unit: 'szt' });
+    expect(boughtAmount({ ingredient_id: 'maka', amount: null, unit: null })).toEqual({ amount: 1000, unit: 'g' });
+    expect(boughtAmount({ ingredient_id: null, amount: 2, unit: 'szt' })).toEqual({ amount: 2, unit: 'szt' });
+  });
+});
+
+it('„mąka” podpowiada mąkę przed makaronem', () => {
+  expect(searchIngredients('mąka')[0].id).toBe('maka');
+  expect(searchIngredients('ryż')[0].name.toLowerCase()).toContain('ryż');
+});

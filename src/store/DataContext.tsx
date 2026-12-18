@@ -3,6 +3,7 @@ import { SEED_RECIPES } from '../data/recipes';
 import { getIngredient, guessIngredient } from '../data/ingredients';
 import type { CustomRecipeRow, Favorite, FoodProfile, FridgeItem, PlanItem, Recipe, ShoppingItem, TableName, Tables } from '../lib/types';
 import { convert } from '../lib/units';
+import { convertFor } from '../lib/matching';
 import { OPTIONAL_TABLES, TABLES, newId, type Backend } from './backend';
 import { localBackend } from './local';
 
@@ -196,13 +197,24 @@ export function DataProvider({ backend, userName, children }: { backend: Backend
       removeFromFridge: removeRows('fridge_items'),
 
       async addToShopping(items) {
-        const fresh: ShoppingItem[] = items.map((it) => ({
-          id: newId(),
-          created_at: now(),
-          checked: false,
-          added_by: userName,
-          ...it,
-        }));
+        // Ten sam produkt, który już czeka na liście, dopisujemy do istniejącej pozycji.
+        const fresh: ShoppingItem[] = [];
+        for (const it of items) {
+          const existing = it.ingredient_id
+            ? stateRef.current.shopping_items.find((s) => !s.checked && s.ingredient_id === it.ingredient_id)
+            : stateRef.current.shopping_items.find((s) => !s.checked && !s.ingredient_id && s.name.toLowerCase() === it.name.toLowerCase());
+          if (existing) {
+            const add =
+              existing.amount != null && existing.unit && it.amount != null && it.unit
+                ? convertFor(it.ingredient_id, it.amount, it.unit, existing.unit)
+                : null;
+            if (add != null) await updateRow('shopping_items')(existing.id, { amount: Math.round((existing.amount! + add) * 100) / 100 });
+            else if (existing.amount == null && it.amount != null) await updateRow('shopping_items')(existing.id, { amount: it.amount, unit: it.unit });
+            continue;
+          }
+          fresh.push({ id: newId(), created_at: now(), checked: false, added_by: userName, ...it });
+        }
+        if (!fresh.length) return;
         await mutate(
           'shopping_items',
           (rows) => [...rows, ...fresh],
