@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Coverage } from '../components/Coverage';
+import { MacroLine } from '../components/MacroPanel';
 import { IconCheck, IconHeart, IconX } from '../components/icons';
 import { toRecipe } from '../lib/ai';
 import { useAi } from '../lib/aiClient';
@@ -21,6 +22,7 @@ import {
   type PlanFilter,
   type Slot,
 } from '../lib/planner';
+import { recipeNutrition, sumMacros, type Macros } from '../lib/nutrition';
 import { householdAvoid, householdPrefer } from '../lib/profile';
 import { MEAL_TYPES, type MealType, type PlanItem, type Recipe } from '../lib/types';
 import { formatQuantity } from '../lib/units';
@@ -504,6 +506,9 @@ function SwipeCard({
           .filter(Boolean)
           .join(', ')}
       </div>
+      <div style={{ margin: '4px 0 6px' }}>
+        <MacroLine m={recipeNutrition(r).perServing} /> <span className="muted small">na porcję</span>
+      </div>
       <Coverage match={c} />
       <div className="need" style={{ marginTop: 8 }}>
         {c.missing.length ? (
@@ -547,6 +552,15 @@ function PlanView({ st, update }: { st: PlannerState; update(p: Partial<PlannerS
   const { slots, cooked, occupied } = usePlanContext(st);
   const [added, setAdded] = useState<number | null>(null);
   const byId = useMemo(() => new Map(data.recipes.map((r) => [r.id, r])), [data.recipes]);
+  const portion = useMemo(() => {
+    const cache = new Map<string, Macros>();
+    return (id: string): Macros | null => {
+      const r = byId.get(id);
+      if (!r) return null;
+      if (!cache.has(id)) cache.set(id, recipeNutrition(r).perServing);
+      return cache.get(id)!;
+    };
+  }, [byId]);
 
   // Plan mógł ułożyć ktoś inny na innym telefonie: pokazujemy też jego dni.
   const days = useMemo(() => {
@@ -624,9 +638,17 @@ function PlanView({ st, update }: { st: PlannerState; update(p: Partial<PlannerS
         const rows = [...items.map((p) => ({ meal: p.meal, p })), ...daySlots.map((s) => ({ meal: s.meal, p: null as PlanItem | null }))].sort(
           (a, b) => MEAL_TYPES.findIndex((m) => m.id === a.meal) - MEAL_TYPES.findIndex((m) => m.id === b.meal),
         );
+        const dayMacros = sumMacros(items.map((p) => portion(p.recipe_id)).filter((m): m is Macros => !!m));
         return (
           <section key={day}>
-            <h3>{dayLabel(day)}</h3>
+            <h3 className="day-head">
+              {dayLabel(day)}
+              {items.length > 0 && (
+                <span>
+                  {Math.round(dayMacros.kcal)} kcal, {Math.round(dayMacros.protein)} g białka na osobę
+                </span>
+              )}
+            </h3>
             <ul className="list">
               {rows.map(({ meal, p }) => {
                 const r = p ? byId.get(p.recipe_id) : undefined;
@@ -648,6 +670,7 @@ function PlanView({ st, update }: { st: PlannerState; update(p: Partial<PlannerS
                         <span className="meta">
                           {src ? `Resztki z: ${dayLabel(src.day).split(' ')[0].toLowerCase()}` : porcje(p.servings)}
                           {!src && p.servings > st.people && ', zostanie na kolejne dni'}
+                          {portion(p.recipe_id) && `, ${Math.round(portion(p.recipe_id)!.kcal)} kcal/porcja`}
                         </span>
                       )}
                     </span>
