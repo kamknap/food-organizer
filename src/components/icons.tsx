@@ -9,6 +9,9 @@ export const IconBook = () => (
 export const IconCart = () => (
   <svg viewBox="0 0 24 24" {...s}><path d="M3 4h2.5l2.2 10.5h10.6L20.5 7H7" /><circle cx="9.5" cy="19" r="1.4" /><circle cx="17" cy="19" r="1.4" /></svg>
 );
+export const IconCalendar = () => (
+  <svg viewBox="0 0 24 24" {...s}><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2" /></svg>
+);
 export const IconMore = () => (
   <svg viewBox="0 0 24 24" {...s}><circle cx="12" cy="8" r="3.2" /><path d="M5.5 20a6.5 6.5 0 0 1 13 0" /></svg>
 );

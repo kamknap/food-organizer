@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Coverage } from '../components/Coverage';
+import { IconHeart } from '../components/icons';
 import { normalize } from '../data/ingredients';
 import { matchRecipe, suggest, type RecipeMatch } from '../lib/matching';
 import { MEAL_TYPES, TAGS, type MealType, type Tag } from '../lib/types';
@@ -92,8 +93,8 @@ export function Recipes() {
   const tabs: { id: TabId; label: string; count?: number }[] = [
     { id: 'ready', label: 'Mogę zrobić', count: ready.length },
     { id: 'buy', label: 'Dokup', count: buyFew.length },
-    { id: 'all', label: 'Wszystkie' },
     { id: 'fav', label: 'Ulubione', count: favs.length },
+    { id: 'all', label: 'Wszystkie' },
   ];
 
   const list = tab === 'ready' ? ready : tab === 'buy' ? buyFew : tab === 'fav' ? favs : all;
@@ -102,9 +103,14 @@ export function Recipes() {
     <>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <h1>Przepisy</h1>
-        <Link className="btn secondary" to="/przepisy/nowy">
-          Dodaj przepis
-        </Link>
+        <div className="row">
+          <button className="btn ghost fav-link" onClick={() => set('tab', 'fav')} aria-label={`Ulubione: ${favorites.size}`}>
+            <IconHeart filled /> {favorites.size}
+          </button>
+          <Link className="btn secondary" to="/przepisy/nowy">
+            Dodaj przepis
+          </Link>
+        </div>
       </div>
 
       <Link className="btn block" to="/przepisy/ai" style={{ marginBottom: 12 }}>
@@ -172,7 +178,7 @@ export function Recipes() {
           {tab === 'fav' && (
             <>
               <strong>Nie masz jeszcze ulubionych</strong>
-              Otwórz przepis i dotknij serca, żeby go tu zapisać.
+              Otwórz przepis i dotknij serca albo polub danie w planie posiłków.
             </>
           )}
           {tab === 'all' && (
