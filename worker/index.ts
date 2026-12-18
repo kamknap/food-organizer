@@ -95,8 +95,19 @@ ${profileBlock(q, true)}${STYLE}
 Słownik składników (id=nazwa): ${DICTIONARY}`;
 }
 
+function browsePrompt(q: SuggestRequest): string {
+  const meal = q.meal ? MEAL_TYPES.find((m) => m.id === q.meal)?.label : 'dowolny posiłek';
+  const tags = (q.tags ?? []).map((t) => TAGS.find((x) => x.id === t)?.label).filter(Boolean).join(', ');
+  return `Zaproponuj 3 różne, sprawdzone domowe przepisy po polsku na: ${meal}${tags ? ` (wymagania: ${tags})` : ''}, dla ${q.servings} os.
+Mają być popularne i z łatwo dostępnych składników z polskiego sklepu, różne od siebie (inne główne składniki i kuchnie).
+${q.note ? `Dodatkowa prośba: ${q.note}\n` : ''}${profileBlock(q)}${q.exclude?.length ? `- Nie proponuj dań, które już mamy: ${q.exclude.join(', ')}.\n` : ''}${STYLE}
+
+Słownik składników (id=nazwa): ${DICTIONARY}`;
+}
+
 function prompt(q: SuggestRequest): string {
   if (q.dish) return dishPrompt(q);
+  if (q.browse) return browsePrompt(q);
   const fridge = q.fridge
     .map((f) => `- ${f.name}${f.ing ? ` [${f.ing}]` : ''}${f.amount != null ? `: ${f.amount} ${f.unit ?? ''}` : ''}`)
     .join('\n');
