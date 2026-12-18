@@ -12,6 +12,20 @@ export interface SuggestRequest {
   exclude?: string[];
   /** Konkretne danie do wygenerowania (np. z wyszukiwarki): wtedy jeden przepis, niezależnie od lodówki. */
   dish?: string;
+  /** Profil smaku domowników z wywiadu jedzeniowego. */
+  profile?: string;
+}
+
+/** Zapytanie do /api/profile: odpowiedzi z wywiadu jedzeniowego. */
+export interface ProfileRequest {
+  author: string;
+  interview: string;
+}
+
+export interface ProfileResult {
+  summary: string;
+  avoid: string[];
+  prefer: string[];
 }
 
 export interface AiRecipe {

@@ -7,7 +7,7 @@ import { matchRecipe, suggest, type RecipeMatch } from '../lib/matching';
 import { MEAL_TYPES, TAGS, type MealType, type Tag } from '../lib/types';
 import { useData } from '../store/DataContext';
 import { useSettings } from '../store/settings';
-import { requestAi } from '../lib/aiClient';
+import { useAi } from '../lib/aiClient';
 import { toRecipe } from '../lib/ai';
 
 type TabId = 'ready' | 'buy' | 'all' | 'fav';
@@ -39,6 +39,7 @@ function RecipeRow({ m, showMissing }: { m: RecipeMatch; showMissing?: boolean }
 export function Recipes() {
   const { recipes, fridge, favorites, saveRecipe } = useData();
   const navigate = useNavigate();
+  const ai = useAi();
   const [genBusy, setGenBusy] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
 
@@ -47,7 +48,7 @@ export function Recipes() {
     setGenBusy(true);
     setGenError(null);
     try {
-      const [a] = await requestAi({ fridge: [], servings: settings.people, dish });
+      const [a] = await ai({ fridge: [], servings: settings.people, dish });
       if (!a) throw new Error('Gemini nie zwrócił przepisu.');
       const id = await saveRecipe({ ...toRecipe(a, settings.people), id: '' });
       navigate(`/przepisy/${id}`);
@@ -157,6 +158,7 @@ export function Recipes() {
           <button className="btn" disabled={genBusy} onClick={() => generate(q.trim())}>
             {genBusy ? 'Gemini pisze przepis…' : 'Stwórz przepis z Gemini'}
           </button>
+          {genBusy && <p className="muted small">To zwykle trwa od kilkunastu sekund do minuty.</p>}
           {genError && <div className="notice err">{genError}</div>}
         </div>
       )}

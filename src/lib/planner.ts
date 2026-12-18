@@ -80,6 +80,10 @@ export interface CandidateOptions {
   planned: Recipe[];
   /** Ziarno, żeby kolejność była stabilna dla danego posiłku, ale różna między posiłkami. */
   seed: string;
+  /** Składniki, których ktoś w domu nie je (z wywiadu jedzeniowego). */
+  avoid?: Set<string>;
+  /** Składniki, które domownicy lubią. */
+  prefer?: Set<string>;
 }
 
 export interface Candidate extends RecipeMatch {
@@ -102,18 +106,26 @@ const hash = (s: string) => {
 export function rankCandidates(recipes: Recipe[], o: CandidateOptions): Candidate[] {
   const plannedIngs = new Set(o.planned.flatMap((r) => r.ingredients.filter(isRequired).map((i) => i.ing!)));
   return recipes
-    .filter((r) => r.meal_types.includes(o.meal) && o.tags.every((t) => r.tags.includes(t)) && !o.exclude.has(r.id))
+    .filter(
+      (r) =>
+        r.meal_types.includes(o.meal) &&
+        o.tags.every((t) => r.tags.includes(t)) &&
+        !o.exclude.has(r.id) &&
+        !r.ingredients.some((i) => !i.optional && i.ing && o.avoid?.has(i.ing) && !(i.alt ?? []).some((a) => !o.avoid!.has(a))),
+    )
     .map((r) => {
       const m = matchRecipe(r, o.fridge, o.servings);
       const total = m.have.length + m.missing.length;
       const favorite = o.favorites.has(r.id);
       const shared = r.ingredients.filter((i) => isRequired(i) && plannedIngs.has(i.ing!)).length;
+      const liked = r.ingredients.filter((i) => i.ing && o.prefer?.has(i.ing)).length;
       const score =
         (total ? (m.have.length / total) * 4 : 0) -
         m.missing.length * 0.3 -
         m.cost / 25 +
         (favorite ? 2 : 0) +
         Math.min(shared, 3) * 0.6 +
+        Math.min(liked, 3) * 0.4 +
         hash(r.id + o.seed) * 0.8;
       return { ...m, score, favorite, shared };
     })

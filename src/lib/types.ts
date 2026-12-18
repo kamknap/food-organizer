@@ -134,12 +134,27 @@ export interface PlanItem {
   created_at: string;
 }
 
+/** Wynik wywiadu jedzeniowego jednej osoby. */
+export interface FoodProfile {
+  id: string;
+  /** Imię osoby z gospodarstwa (jedna ankieta na osobę). */
+  author: string;
+  answers: Record<string, string | string[]>;
+  /** Podsumowanie od Gemini (puste, dopóki analiza się nie uda). */
+  summary: string;
+  /** Id składników do unikania i lubianych, wskazane przez Gemini. */
+  avoid: string[];
+  prefer: string[];
+  created_at: string;
+}
+
 export interface Tables {
   fridge_items: FridgeItem;
   shopping_items: ShoppingItem;
   favorites: Favorite;
   recipes: CustomRecipeRow;
   meal_plan: PlanItem;
+  food_profiles: FoodProfile;
 }
 
 export type TableName = keyof Tables;

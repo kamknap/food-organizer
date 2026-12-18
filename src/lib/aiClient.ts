@@ -1,20 +1,37 @@
-import type { AiRecipe, SuggestRequest } from './ai';
+import type { AiRecipe, ProfileRequest, ProfileResult, SuggestRequest } from './ai';
+import { profileForAi } from './profile';
+import { useData } from '../store/DataContext';
 import { supabase } from '../store/supabase';
 
-/** Wywołuje /api/suggest na naszym Workerze z tokenem zalogowanego użytkownika. */
-export async function requestAi(body: SuggestRequest): Promise<AiRecipe[]> {
+async function post<T>(path: string, body: unknown): Promise<T> {
   const token = (await supabase?.auth.getSession())?.data.session?.access_token;
   if (!token) throw new Error('Funkcje AI działają po zalogowaniu.');
-  const res = await fetch('/api/suggest', {
+  const res = await fetch(path, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
     body: JSON.stringify(body),
-    // Serwer próbuje kilku modeli; dłużej niż 2 min nie ma sensu czekać.
-    signal: AbortSignal.timeout(120_000),
+    // Serwer próbuje kilku modeli; dłużej niż 3 min nie ma sensu czekać.
+    signal: AbortSignal.timeout(180_000),
   }).catch((e: Error) => {
-    throw new Error(e.name === 'TimeoutError' ? 'Gemini nie odpowiedział w ciągu 2 minut. Spróbuj ponownie.' : `Brak połączenia: ${e.message}`);
+    throw new Error(e.name === 'TimeoutError' ? 'Gemini nie odpowiedział w ciągu 3 minut. Spróbuj ponownie.' : `Brak połączenia: ${e.message}`);
   });
-  const data = (await res.json().catch(() => ({}))) as { recipes?: AiRecipe[]; error?: string };
-  if (!res.ok || !data.recipes) throw new Error(data.error ?? `Błąd serwera (${res.status})`);
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok || data.error) throw new Error(data.error ?? `Błąd serwera (${res.status})`);
+  return data;
+}
+
+/** Wywołuje /api/suggest na naszym Workerze z tokenem zalogowanego użytkownika. */
+export async function requestAi(body: SuggestRequest): Promise<AiRecipe[]> {
+  const data = await post<{ recipes?: AiRecipe[] }>('/api/suggest', body);
+  if (!data.recipes) throw new Error('Gemini nie zwrócił przepisów.');
   return data.recipes;
 }
+
+/** requestAi z dołączonym profilem smaku z wywiadu jedzeniowego. */
+export function useAi(): (body: SuggestRequest) => Promise<AiRecipe[]> {
+  const { profiles } = useData();
+  const profile = profileForAi(profiles);
+  return (body) => requestAi({ ...body, profile });
+}
+
+export const analyzeProfile = (body: ProfileRequest) => post<ProfileResult>('/api/profile', body);
