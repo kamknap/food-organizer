@@ -189,6 +189,8 @@ export function searchIngredients(query: string, limit = 8): Ingredient[] {
     let best = -1;
     for (const k of keys) {
       if (k === q) best = Math.max(best, 3);
+      // Całe słowo wygrywa z początkiem dłuższego: „mąka” to Mąka pszenna, nie Makaron.
+      else if (k.split(' ').includes(q)) best = Math.max(best, 2.5);
       else if (k.startsWith(q)) best = Math.max(best, 2);
       else if (k.split(' ').some((w) => w.startsWith(q))) best = Math.max(best, 1);
       else if (k.includes(q)) best = Math.max(best, 0);
@@ -196,7 +198,7 @@ export function searchIngredients(query: string, limit = 8): Ingredient[] {
     if (best >= 0) scored.push({ ing, score: best });
   }
   return scored
-    .sort((a, b) => b.score - a.score || a.ing.name.localeCompare(b.ing.name, 'pl'))
+    .sort((a, b) => b.score - a.score || a.ing.name.length - b.ing.name.length || a.ing.name.localeCompare(b.ing.name, 'pl'))
     .slice(0, limit)
     .map((s) => s.ing);
 }

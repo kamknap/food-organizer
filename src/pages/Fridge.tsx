@@ -19,7 +19,7 @@ function expiryLabel(date: string): { text: string; warn: boolean } {
   if (d === 0) return { text: 'Ważne do dziś', warn: true };
   if (d === 1) return { text: 'Ważne do jutra', warn: true };
   if (d <= 2) return { text: `Ważne jeszcze ${d} dni`, warn: true };
-  return { text: `Ważne do ${new Date(date).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' })}`, warn: false };
+  return { text: `Ważne do ${new Date(date + 'T00:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' })}`, warn: false };
 }
 
 export function Fridge() {
@@ -37,7 +37,7 @@ export function Fridge() {
 
   return (
     <>
-      <h1>Lodówka</h1>
+      <h1>Wirtualna lodówka</h1>
       <IngredientSearch placeholder="Co masz w domu? Np. jajka, ryż" onPick={setAdding} />
 
       {adding && (

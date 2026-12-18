@@ -227,7 +227,8 @@ function usePlanContext(st: PlannerState) {
   const { plan, recipes, fridge } = useData();
   const slots = useMemo(() => planSlots(st.start, st.days, st.meals), [st.start, st.days, st.meals]);
   const lastDay = addDays(st.start, st.days - 1);
-  const cooked = useMemo(() => cookedFromPlan(plan, recipes), [plan, recipes]);
+  const today = isoDay(new Date());
+  const cooked = useMemo(() => cookedFromPlan(plan, recipes, today), [plan, recipes, today]);
   const left = useMemo(() => fridgeAfter(fridge, cooked), [fridge, cooked]);
   const occupied = useMemo(() => new Set(plan.map((p) => slotKey(p))), [plan]);
   return { slots, lastDay, cooked, left, occupied };
