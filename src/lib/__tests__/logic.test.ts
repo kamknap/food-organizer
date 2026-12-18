@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SEED_RECIPES } from '../../data/recipes';
-import { INGREDIENTS, getIngredient, searchIngredients } from '../../data/ingredients';
+import { INGREDIENTS, findExact, getIngredient, guessIngredient, searchIngredients } from '../../data/ingredients';
 import { consumeFromFridge, estimateCost, matchRecipe, suggest } from '../matching';
 import { parseIngredientLine, parseRecipeText } from '../parse';
 import { formatQuantity, roundAmount } from '../units';
@@ -76,6 +76,33 @@ describe('dopasowanie', () => {
     const eggs = fridge('jajka', 10, 'szt');
     const res = consumeFromFridge(r, [eggs], 2);
     expect(res.update).toEqual([{ id: eggs.id, amount: 6 }]);
+  });
+});
+
+describe('zużycie i słownik', () => {
+  it('przelicza opakowania przez wielkość opakowania', () => {
+    const r = SEED_RECIPES.find((x) => x.id === 'halloumi-tikka')!;
+    const butter = fridge('maslo', 1, 'opak');
+    const res = consumeFromFridge(r, [butter], 2);
+    expect(res.update).toEqual([{ id: butter.id, amount: 0.85 }]);
+  });
+  it('pozycje bez ilości trafiają do „nie umiem policzyć”', () => {
+    const r = SEED_RECIPES.find((x) => x.id === 'pasta-jajeczna')!;
+    const eggs = fridge('jajka');
+    expect(consumeFromFridge(r, [eggs], 2).unknown).toEqual([eggs.id]);
+  });
+  it('rozpoznaje produkty z ekranu Kamila', () => {
+    expect(findExact('Grana padano')?.id).toBe('grana-padano');
+    expect(findExact('olej rzepakowy')?.id).toBe('olej');
+    expect(guessIngredient('Mleko bez laktozy')?.id).toBe('mleko-bez-laktozy');
+    expect(guessIngredient('Ser z niebieską pleśnią')?.id).toBe('ser-plesniowy');
+    expect(guessIngredient('Cheddar tarty')?.id).toBe('cheddar');
+    expect(guessIngredient('Bulion warzywny')?.id).toBe('bulion');
+    expect(guessIngredient('Skrobia ziemniaczana')?.id).toBe('skrobia-ziemniaczana');
+    expect(guessIngredient('Mandarynka')?.id).toBe('mandarynka');
+    expect(guessIngredient('Chałka')?.id).toBe('chalka');
+    expect(guessIngredient('Cukier trzcinowy')?.id).toBe('cukier-trzcinowy');
+    expect(INGREDIENTS.length).toBeGreaterThan(300);
   });
 });
 

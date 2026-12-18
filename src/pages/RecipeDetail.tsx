@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { IconBack, IconHeart } from '../components/icons';
 import { getIngredient } from '../data/ingredients';
-import { consumeFromFridge, isRequired, matchRecipe } from '../lib/matching';
+import { consumeFromFridge, isRequired, matchRecipe, type Consumption } from '../lib/matching';
 import { MEAL_TYPES, TAGS } from '../lib/types';
 import { formatQuantity } from '../lib/units';
-import { useData } from '../store/DataContext';
+import { itemName, useData } from '../store/DataContext';
 import { useSettings } from '../store/settings';
 
 export function RecipeDetail() {
@@ -16,6 +16,8 @@ export function RecipeDetail() {
   const recipe = data.recipes.find((r) => r.id === id);
   const [servings, setServings] = useState(settings.people);
   const [flash, setFlash] = useState<string | null>(null);
+  const [plan, setPlan] = useState<Consumption | null>(null);
+  const [usedUp, setUsedUp] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (!flash) return;
@@ -53,12 +55,21 @@ export function RecipeDetail() {
     setFlash(`Dodano do listy zakupów: ${match.missing.length}`);
   };
 
-  const cooked = async () => {
-    const { update, remove } = consumeFromFridge(recipe, data.fridge, servings);
-    for (const u of update) await data.updateFridge(u.id, { amount: u.amount });
-    if (remove.length) await data.removeFromFridge(remove);
-    setFlash('Odjęto zużyte składniki z lodówki');
+  const startCooked = () => {
+    setPlan(consumeFromFridge(recipe, data.fridge, servings));
+    setUsedUp(new Set());
   };
+
+  const applyCooked = async () => {
+    if (!plan) return;
+    for (const u of plan.update) await data.updateFridge(u.id, { amount: u.amount });
+    const remove = [...plan.remove, ...usedUp];
+    if (remove.length) await data.removeFromFridge(remove);
+    setPlan(null);
+    setFlash('Lodówka zaktualizowana');
+  };
+
+  const byId = new Map(data.fridge.map((f) => [f.id, f]));
 
   return (
     <>
@@ -118,10 +129,72 @@ export function RecipeDetail() {
             Dodaj brakujące do zakupów ({match.missing.length})
           </button>
         )}
-        <button className="btn secondary" onClick={cooked}>
+        <button className="btn secondary" onClick={startCooked}>
           Ugotowane, odejmij z lodówki
         </button>
       </div>
+
+      {plan && (
+        <div className="sheet">
+          <div className="title">Co zabrać z lodówki</div>
+          {plan.update.length + plan.remove.length + plan.unknown.length === 0 ? (
+            <p className="muted">Żaden składnik tego przepisu nie jest w lodówce.</p>
+          ) : (
+            <ul className="list">
+              {plan.update.map((u) => {
+                const f = byId.get(u.id)!;
+                return (
+                  <li key={u.id} className="item">
+                    <span className="name">{itemName(f)}</span>
+                    <span className="qty">
+                      {formatQuantity(f.amount, f.unit)} → {formatQuantity(u.amount, f.unit)}
+                    </span>
+                  </li>
+                );
+              })}
+              {plan.remove.map((id) => (
+                <li key={id} className="item">
+                  <span className="name">{itemName(byId.get(id)!)}</span>
+                  <span className="qty">zużyte w całości</span>
+                </li>
+              ))}
+              {plan.unknown.map((id) => {
+                const f = byId.get(id)!;
+                const on = usedUp.has(id);
+                return (
+                  <li key={id} className="item">
+                    <span className="name">
+                      {itemName(f)}
+                      <span className="meta">Nie umiem policzyć ilości. Zaznacz, jeśli się skończyło.</span>
+                    </span>
+                    <label className="check small">
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        onChange={() => {
+                          const n = new Set(usedUp);
+                          if (on) n.delete(id);
+                          else n.add(id);
+                          setUsedUp(n);
+                        }}
+                      />
+                      skończyło się
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="actions">
+            <button className="btn" onClick={applyCooked}>
+              Zapisz zmiany
+            </button>
+            <button className="btn ghost" onClick={() => setPlan(null)}>
+              Anuluj
+            </button>
+          </div>
+        </div>
+      )}
 
       <h2>Przygotowanie</h2>
       <ol className="steps">

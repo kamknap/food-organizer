@@ -41,6 +41,16 @@ Cloudflare → Workers & Pages → Create → Import a repository → `food-orga
 
 Adres i publiczny klucz Supabase są w `.env.production`, więc w Cloudflare nie trzeba ustawiać zmiennych. Odświeżanie podstron obsługuje `not_found_handling: single-page-application`.
 
+## Gemini (propozycje i przepisy z AI)
+
+Serwer `worker/index.ts` (ten sam Worker co aplikacja) obsługuje `/api/suggest` i woła Gemini. Klucz nigdy nie trafia do przeglądarki.
+
+1. [Google AI Studio](https://aistudio.google.com/apikey) → Create API key (darmowy plan).
+2. Cloudflare → Workers & Pages → `food-organizer` → Settings → Variables and secrets → Add → typ **Secret**, nazwa `GEMINI_API_KEY`, wartość: klucz.
+3. Model ustawia `GEMINI_MODEL` w `wrangler.jsonc` (domyślnie `gemini-3.5-flash`, przy braku modelu serwer próbuje `gemini-2.5-flash`).
+
+Z API korzystają tylko zalogowani użytkownicy (serwer sprawdza token w Supabase). W darmowym planie Google może używać zapytań do ulepszania swoich modeli.
+
 ## Struktura
 
 - `src/data/ingredients.ts`: słownik składników z orientacyjnymi cenami opakowań.
@@ -48,6 +58,7 @@ Adres i publiczny klucz Supabase są w `.env.production`, więc w Cloudflare nie
 - `src/lib/matching.ts`: dopasowanie przepisów do lodówki, koszt, zużycie.
 - `src/lib/parse.ts`: rozbiór przepisu wklejonego z notatek.
 - `src/store/`: dane lokalne lub Supabase (wspólny interfejs) i synchronizacja.
+- `worker/index.ts`: serwer Cloudflare, `/api/suggest` (Gemini).
 - `supabase/schema.sql`: tabele, uprawnienia (RLS), gospodarstwo i kod zaproszenia.
 
 ## Następne etapy

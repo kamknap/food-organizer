@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SEED_RECIPES } from '../data/recipes';
-import { getIngredient } from '../data/ingredients';
+import { getIngredient, guessIngredient } from '../data/ingredients';
 import type { CustomRecipeRow, Favorite, FridgeItem, Recipe, ShoppingItem, TableName, Tables } from '../lib/types';
 import { convert } from '../lib/units';
 import { TABLES, newId, type Backend } from './backend';
@@ -43,6 +43,10 @@ export const useData = (): DataApi => {
 };
 
 const now = () => new Date().toISOString();
+
+/** Pozycje dodane spoza słownika dopasowujemy do niego po nazwie (tylko w pamięci). */
+const withGuessedId = <T extends { ingredient_id: string | null; name: string }>(it: T): T =>
+  it.ingredient_id ? it : { ...it, ingredient_id: guessIngredient(it.name)?.id ?? null };
 
 const rowToRecipe = (r: CustomRecipeRow): Recipe => ({
   id: r.id,
@@ -131,8 +135,8 @@ export function DataProvider({ backend, userName, children }: { backend: Backend
       userName,
       loading,
       error,
-      fridge: state.fridge_items,
-      shopping: state.shopping_items,
+      fridge: state.fridge_items.map(withGuessedId),
+      shopping: state.shopping_items.map(withGuessedId),
       favorites: new Set(state.favorites.map((f) => f.recipe_id)),
       recipes: [...state.recipes.map(rowToRecipe), ...SEED_RECIPES],
 
@@ -232,4 +236,4 @@ export function DataProvider({ backend, userName, children }: { backend: Backend
 
 /** Nazwa do wyświetlenia dla pozycji w lodówce (słownik ma pierwszeństwo). */
 export const itemName = (it: { ingredient_id: string | null; name: string }): string =>
-  getIngredient(it.ingredient_id)?.name ?? it.name;
+  it.name || getIngredient(it.ingredient_id)?.name || '';
