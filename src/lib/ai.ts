@@ -30,6 +30,20 @@ export interface ProfileResult {
   prefer: string[];
 }
 
+/** Zapytanie do /api/import: link, wklejony tekst albo zrzuty ekranu (base64 bez nagłówka data:). */
+export interface ImportRequest {
+  url?: string;
+  text?: string;
+  images?: { mime: string; data: string }[];
+}
+
+export interface ImportResult {
+  recipe: AiRecipe;
+  /** Na ile osób jest przepis w źródle. */
+  servings: number;
+  model: string;
+}
+
 export interface AiRecipe {
   title: string;
   meal_types: MealType[];
