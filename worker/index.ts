@@ -71,7 +71,7 @@ Przykład stylu kroków: „Górę camemberta naciąć w kratę.”, „Smażyć
 
 function dishPrompt(q: SuggestRequest): string {
   return `Napisz po polsku jeden sprawdzony, klasyczny przepis na: „${q.dish}”, dla ${q.servings} os.
-Jeśli nazwa jest ogólna, wybierz najpopularniejszą domową wersję. Pole meal_types ustaw zgodnie z tym, kiedy zwykle się to je.
+Zwróć dokładnie 1 przepis w tablicy "recipes". Jeśli nazwa jest ogólna, wybierz najpopularniejszą domową wersję. Pole meal_types ustaw zgodnie z tym, kiedy zwykle się to je.
 ${STYLE}
 
 Słownik składników (id=nazwa): ${DICTIONARY}`;
@@ -103,18 +103,25 @@ Słownik składników (id=nazwa): ${DICTIONARY}`;
 }
 
 async function callGemini(env: Env, model: string, text: string, withSchema: boolean): Promise<Response> {
-  return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+  const started = Date.now();
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY! },
     body: JSON.stringify({
       contents: [{ role: 'user', parts: [{ text }] }],
       generationConfig: {
         temperature: 0.9,
+        // Limit długości chroni przed zapętloną, nieskończenie długą odpowiedzią.
+        maxOutputTokens: 8192,
         responseMimeType: 'application/json',
         ...(withSchema ? { responseJsonSchema: SCHEMA } : {}),
       },
     }),
-  });
+    // Pojedyncze wywołanie nie może wisieć: po 40 s przechodzimy do następnej próby lub modelu.
+    signal: AbortSignal.timeout(40_000),
+  }).catch((e: Error) => new Response(JSON.stringify({ error: e.message }), { status: e.name === 'TimeoutError' ? 504 : 500 }));
+  console.log(JSON.stringify({ model, status: res.status, ms: Date.now() - started, schema: withSchema }));
+  return res;
 }
 
 async function suggest(req: Request, env: Env): Promise<Response> {
@@ -133,15 +140,22 @@ async function suggest(req: Request, env: Env): Promise<Response> {
         last = `Model ${model} niedostępny`;
         break;
       }
-      if (r.status === 503 || r.status === 500 || r.status === 429) {
+      if (r.status === 503 || r.status === 500 || r.status === 504 || r.status === 429) {
         // Przeciążenie lub limit tego modelu: chwila przerwy i ponowna próba, potem następny model.
-        last = r.status === 429 ? 'Wyczerpany darmowy limit Gemini. Spróbuj za kilka minut.' : 'Gemini jest teraz przeciążony. Spróbuj za chwilę.';
+        last =
+          r.status === 429
+            ? 'Wyczerpany darmowy limit Gemini. Spróbuj za kilka minut.'
+            : r.status === 504
+              ? 'Gemini nie odpowiedział na czas. Spróbuj ponownie.'
+              : 'Gemini jest teraz przeciążony. Spróbuj za chwilę.';
+        if (r.status === 504) break; // po przekroczeniu czasu od razu następny model
         if (attempt === 0) await new Promise((res) => setTimeout(res, 1500));
         continue;
       }
       if (!r.ok) return json({ error: `Gemini: ${r.status} ${(await r.text()).slice(0, 300)}` }, 502);
       const data = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
       const raw = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+      console.log(JSON.stringify({ model, chars: raw.length, dish: q.dish ?? null }));
       try {
         const parsed = JSON.parse(raw.replace(/^```json\s*|```$/g, '')) as { recipes: AiRecipe[] };
         return json({ recipes: parsed.recipes ?? [], model });
