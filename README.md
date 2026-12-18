@@ -28,19 +28,18 @@ Bez pliku `.env.local` aplikacja działa w **trybie lokalnym** (dane tylko w tej
 2. **SQL Editor → New query**: wklej zawartość `supabase/schema.sql` i uruchom.
 3. **Authentication → Providers → Google**: włącz i wklej Client ID / Secret z Google Cloud Console (OAuth client typu „Web”, redirect URI podany przez Supabase). Logowanie linkiem e-mail działa bez tego kroku.
 4. **Authentication → URL Configuration**: dodaj adres aplikacji (np. `https://spizarnia.pages.dev`) do Site URL i Redirect URLs.
-5. **Project Settings → API**: skopiuj `Project URL` i `anon public key` do `.env.local` (wzór w `.env.example`) oraz do zmiennych środowiskowych hostingu.
+5. **Project Settings → API**: `Project URL` (bez `/rest/v1/`) i klucz `publishable` wpisz do `.env.production` (dla wersji online) lub `.env.local` (lokalnie).
 
 Darmowy projekt Supabase jest wstrzymywany po 7 dniach bez żadnej aktywności; wznawia się go w panelu jednym kliknięciem, dane zostają.
 
-## Hosting (Cloudflare Pages, darmowo)
+## Hosting (Cloudflare Workers, darmowo)
 
-Cloudflare → Workers & Pages → Create → Pages → połącz z tym repozytorium:
+Cloudflare → Workers & Pages → Create → Import a repository → `food-organizer`:
 
 - Build command: `npm run build`
-- Output directory: `dist`
-- Zmienne: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+- Deploy command: `npx wrangler deploy` (konfiguracja w `wrangler.jsonc`)
 
-Plik `public/_redirects` obsługuje odświeżanie podstron.
+Adres i publiczny klucz Supabase są w `.env.production`, więc w Cloudflare nie trzeba ustawiać zmiennych. Odświeżanie podstron obsługuje `not_found_handling: single-page-application`.
 
 ## Struktura
 

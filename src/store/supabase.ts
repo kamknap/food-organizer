@@ -2,7 +2,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { TableName } from '../lib/types';
 import type { Backend } from './backend';
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+// Akceptujemy też adres skopiowany z końcówką /rest/v1/.
+const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim().replace(/\/rest\/v1\/?$/, '').replace(/\/$/, '');
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
 export const supabase: SupabaseClient | null = url && anon ? createClient(url, anon) : null;
