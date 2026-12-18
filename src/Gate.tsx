@@ -89,46 +89,101 @@ function SupabaseGate({ children }: { children: ReactNode }) {
   );
 }
 
+const AUTH_ERRORS: [RegExp, string][] = [
+  [/invalid login credentials/i, 'Zły e-mail albo hasło.'],
+  [/already registered/i, 'To konto już istnieje. Zaloguj się.'],
+  [/password should be at least/i, 'Hasło musi mieć co najmniej 6 znaków.'],
+  [/rate limit/i, 'Za dużo prób w krótkim czasie. Spróbuj za kilka minut.'],
+  [/email not confirmed/i, 'Konto czeka na potwierdzenie e-mailem.'],
+];
+const authError = (m: string) => AUTH_ERRORS.find(([re]) => re.test(m))?.[1] ?? m;
+
+/** Logowanie e-mailem i hasłem: bez maili, działa też w aplikacji dodanej do ekranu iPhone'a. */
 function Login() {
+  const [mode, setMode] = useState<'in' | 'up'>('in');
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [sent, setSent] = useState(false);
+  const [password, setPassword] = useState('');
+  const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const redirectTo = window.location.origin;
+  const [busy, setBusy] = useState(false);
+  const googleEnabled = import.meta.env.VITE_GOOGLE_LOGIN === 'true';
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    setInfo(null);
+    const auth = supabase!.auth;
+    const { data, error } =
+      mode === 'in'
+        ? await auth.signInWithPassword({ email, password })
+        : await auth.signUp({ email, password, options: { data: { full_name: name.trim() || undefined } } });
+    setBusy(false);
+    if (error) return setError(authError(error.message));
+    if (mode === 'up' && !data.session) setInfo(`Wysłano e-mail z potwierdzeniem na ${email}. Kliknij link i wróć tu, żeby się zalogować.`);
+  };
 
   return (
     <main className="app login">
       <h1>Spiżarnia</h1>
       <p className="muted">Wspólna lodówka, przepisy i lista zakupów. Zaloguj się, żeby dane były na wszystkich Waszych telefonach.</p>
-      <div className="actions">
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={mode === 'in'} className={'tab' + (mode === 'in' ? ' on' : '')} onClick={() => setMode('in')}>
+          Mam konto
+        </button>
+        <button role="tab" aria-selected={mode === 'up'} className={'tab' + (mode === 'up' ? ' on' : '')} onClick={() => setMode('up')}>
+          Nowe konto
+        </button>
+      </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        {mode === 'up' && (
+          <>
+            <label className="lbl" htmlFor="name">
+              Imię (widoczne na liście zakupów)
+            </label>
+            <input id="name" className="field" autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} />
+          </>
+        )}
+        <label className="lbl" htmlFor="email">
+          E-mail
+        </label>
+        <input id="email" className="field" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <label className="lbl" htmlFor="password">
+          Hasło
+        </label>
+        <input
+          id="password"
+          className="field"
+          type="password"
+          minLength={6}
+          required
+          autoComplete={mode === 'in' ? 'current-password' : 'new-password'}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <div className="actions">
+          <button className="btn block" type="submit" disabled={busy}>
+            {mode === 'in' ? 'Zaloguj się' : 'Załóż konto'}
+          </button>
+        </div>
+      </form>
+      {googleEnabled && (
         <button
-          className="btn block"
+          className="btn secondary block"
           onClick={async () => {
-            const { error } = await supabase!.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
-            if (error) setError(error.message);
+            const { error } = await supabase!.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
+            if (error) setError(authError(error.message));
           }}
         >
           Zaloguj przez Google
         </button>
-      </div>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const { error } = await supabase!.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo } });
-          if (error) setError(error.message);
-          else setSent(true);
-        }}
-      >
-        <label className="lbl" htmlFor="email">
-          Albo dostań link na e-mail
-        </label>
-        <div className="row">
-          <input id="email" className="field grow" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          <button className="btn secondary" type="submit">
-            Wyślij link
-          </button>
-        </div>
-      </form>
-      {sent && <div className="notice">Wysłano link na {email}. Otwórz go na tym urządzeniu.</div>}
+      )}
+      {info && <div className="notice">{info}</div>}
       {error && <div className="notice err">{error}</div>}
     </main>
   );

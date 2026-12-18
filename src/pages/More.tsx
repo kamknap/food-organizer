@@ -8,6 +8,8 @@ export function More() {
   const session = useSession();
   const { fridge, recipes, error } = useData();
   const [settings, setSettings] = useSettings();
+  const [password, setPassword] = useState('');
+  const [pwMsg, setPwMsg] = useState<string | null>(null);
   const [household, setHousehold] = useState<{ invite_code: string; members: string[] } | null>(null);
 
   useEffect(() => {
@@ -59,6 +61,25 @@ export function More() {
               <div className="code">{household.invite_code}</div>
             </>
           )}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const { error } = await supabase!.auth.updateUser({ password });
+              setPwMsg(error ? error.message : 'Hasło zapisane. Możesz logować się e-mailem i hasłem.');
+              setPassword('');
+            }}
+          >
+            <label className="lbl" htmlFor="newpw">
+              Ustaw lub zmień hasło
+            </label>
+            <div className="row">
+              <input id="newpw" className="field grow" type="password" minLength={6} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <button className="btn secondary" type="submit" disabled={password.length < 6}>
+                Zapisz
+              </button>
+            </div>
+          </form>
+          {pwMsg && <div className="notice">{pwMsg}</div>}
           <div className="actions">
             <button className="btn ghost" style={{ marginLeft: -10 }} onClick={session.signOut}>
               Wyloguj
