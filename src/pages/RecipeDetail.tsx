@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { IconBack, IconHeart } from '../components/icons';
+import { IconBack, IconCart, IconFridge, IconHeart } from '../components/icons';
 import { getIngredient } from '../data/ingredients';
-import { consumeFromFridge, isRequired, matchRecipe, type Consumption } from '../lib/matching';
+import { boughtAmount, consumeFromFridge, isRequired, matchRecipe, type Consumption } from '../lib/matching';
+import type { RecipeIngredient } from '../lib/types';
 import { MEAL_TYPES, TAGS } from '../lib/types';
 import { formatQuantity } from '../lib/units';
 import { itemName, useData } from '../store/DataContext';
@@ -38,6 +39,28 @@ export function RecipeDetail() {
   const missingSet = new Set(match.missing.map((m) => m.ri));
   const haveSet = new Set(match.have);
   const fav = data.favorites.has(recipe.id);
+
+  const ingName = (ri: RecipeIngredient) => getIngredient(ri.ing)?.name ?? ri.name;
+  const inFridge = (ri: RecipeIngredient) => data.fridge.some((f) => (ri.ing ? f.ingredient_id === ri.ing : f.name.toLowerCase() === ri.name.toLowerCase()));
+  const onList = (ri: RecipeIngredient) =>
+    data.shopping.some((s) => !s.checked && (ri.ing ? s.ingredient_id === ri.ing : s.name.toLowerCase() === ri.name.toLowerCase()));
+  /** Ilość z przepisu (dla brakującego: tyle, ile brakuje). */
+  const needed = (ri: RecipeIngredient) => {
+    const miss = match.missing.find((m) => m.ri === ri);
+    if (miss) return { amount: miss.amount ?? null, unit: miss.amount != null ? (miss.unit ?? null) : null };
+    return ri.amount != null && ri.unit ? { amount: ri.amount * scale, unit: ri.unit } : { amount: null, unit: null };
+  };
+  const toFridge = async (ri: RecipeIngredient) => {
+    // W domu produkt jest zwykle w całym opakowaniu; ilość można potem poprawić w lodówce.
+    const q = boughtAmount({ ingredient_id: ri.ing ?? null, ...needed(ri) });
+    await data.addToFridge([{ ingredient_id: ri.ing ?? null, name: ingName(ri), ...q }]);
+    setFlash(`${ingName(ri)} w lodówce${q.amount != null ? `: ${formatQuantity(q.amount, q.unit)}` : ''}. Ilość zmienisz w zakładce Lodówka.`);
+  };
+  const toList = async (ri: RecipeIngredient) => {
+    if (onList(ri)) return setFlash(`${ingName(ri)} już jest na liście zakupów.`);
+    await data.addToShopping([{ ingredient_id: ri.ing ?? null, name: ingName(ri), ...needed(ri) }]);
+    setFlash(`Dodano do listy zakupów: ${ingName(ri)}`);
+  };
   const labels = [
     ...recipe.meal_types.map((m) => MEAL_TYPES.find((x) => x.id === m)?.label),
     ...recipe.tags.map((t) => TAGS.find((x) => x.id === t)?.label),
@@ -116,12 +139,30 @@ export function RecipeDetail() {
                 {!isRequired(ri) && !ri.optional && getIngredient(ri.ing)?.staple && <span className="opt"> (z zapasów)</span>}
               </span>
               <span className="q">{amount}</span>
+              <span className="ing-actions">
+                <button
+                  className={'mini' + (inFridge(ri) ? ' on' : '')}
+                  aria-label={`Dodaj do lodówki: ${ingName(ri)}`}
+                  title="Dodaj do lodówki"
+                  onClick={() => toFridge(ri)}
+                >
+                  <IconFridge />
+                </button>
+                <button
+                  className={'mini' + (onList(ri) ? ' on' : '')}
+                  aria-label={`Dodaj do listy zakupów: ${ingName(ri)}`}
+                  title="Dodaj do listy zakupów"
+                  onClick={() => toList(ri)}
+                >
+                  <IconCart />
+                </button>
+              </span>
             </li>
           );
         })}
       </ul>
 
-      {flash && <div className="notice">{flash}</div>}
+      {flash && <div className="notice toast" role="status">{flash}</div>}
 
       <div className="actions">
         {match.missing.length > 0 && (
