@@ -122,25 +122,33 @@ async function suggest(req: Request, env: Env): Promise<Response> {
   if (!(await authorized(req, env))) return json({ error: 'Zaloguj się, żeby korzystać z propozycji AI.' }, 401);
   const q = (await req.json()) as SuggestRequest;
   const text = prompt(q);
-  // Model z ustawień; przy błędzie nazwy modelu próbujemy starszego, sprawdzonego.
-  const models = [env.GEMINI_MODEL || 'gemini-3.5-flash', 'gemini-2.5-flash'];
+  // Model z ustawień, a gdy jest przeciążony lub niedostępny, kolejne darmowe modele.
+  const models = [...new Set([env.GEMINI_MODEL || 'gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'])];
   let last = '';
   for (const model of models) {
-    let r = await callGemini(env, model, text, true);
-    if (r.status === 400) r = await callGemini(env, model, text, false);
-    if (r.status === 404) {
-      last = `Model ${model} niedostępny`;
-      continue;
-    }
-    if (r.status === 429) return json({ error: 'Wyczerpany darmowy limit Gemini. Spróbuj za chwilę.' }, 429);
-    if (!r.ok) return json({ error: `Gemini: ${r.status} ${(await r.text()).slice(0, 300)}` }, 502);
-    const data = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-    const raw = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
-    try {
-      const parsed = JSON.parse(raw.replace(/^```json\s*|```$/g, '')) as { recipes: AiRecipe[] };
-      return json({ recipes: parsed.recipes ?? [], model });
-    } catch {
-      return json({ error: 'Gemini zwrócił nieczytelną odpowiedź. Spróbuj ponownie.' }, 502);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let r = await callGemini(env, model, text, true);
+      if (r.status === 400) r = await callGemini(env, model, text, false);
+      if (r.status === 404) {
+        last = `Model ${model} niedostępny`;
+        break;
+      }
+      if (r.status === 503 || r.status === 500 || r.status === 429) {
+        // Przeciążenie lub limit tego modelu: chwila przerwy i ponowna próba, potem następny model.
+        last = r.status === 429 ? 'Wyczerpany darmowy limit Gemini. Spróbuj za kilka minut.' : 'Gemini jest teraz przeciążony. Spróbuj za chwilę.';
+        if (attempt === 0) await new Promise((res) => setTimeout(res, 1500));
+        continue;
+      }
+      if (!r.ok) return json({ error: `Gemini: ${r.status} ${(await r.text()).slice(0, 300)}` }, 502);
+      const data = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+      const raw = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+      try {
+        const parsed = JSON.parse(raw.replace(/^```json\s*|```$/g, '')) as { recipes: AiRecipe[] };
+        return json({ recipes: parsed.recipes ?? [], model });
+      } catch {
+        last = 'Gemini zwrócił nieczytelną odpowiedź. Spróbuj ponownie.';
+        break;
+      }
     }
   }
   return json({ error: last || 'Brak dostępnego modelu Gemini.' }, 502);
