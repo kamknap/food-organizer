@@ -1,3 +1,4 @@
+import { MORE_INGREDIENTS } from './ingredients-more';
 import type { Ingredient, IngredientCategory, Unit } from '../lib/types';
 
 /**
@@ -22,7 +23,7 @@ export const INGREDIENTS: Ingredient[] = [
     ['serek-wiejski', 'Serek wiejski', 'g', 3.5, 200],
     ['ser-zolty', 'Ser żółty', 'g', 7, 150, { aliases: ['gouda', 'ser'] }],
     ['mozzarella', 'Mozzarella', 'g', 4.5, 125],
-    ['parmezan', 'Parmezan', 'g', 10, 100, { aliases: ['grana padano'] }],
+    ['parmezan', 'Parmezan', 'g', 10, 100],
     ['feta', 'Feta', 'g', 7, 200, { aliases: ['ser sałatkowy'] }],
     ['halloumi', 'Halloumi', 'g', 12, 200],
     ['camembert', 'Camembert', 'g', 8, 250],
@@ -111,7 +112,7 @@ export const INGREDIENTS: Ingredient[] = [
     ['mleko-kokosowe', 'Mleko kokosowe', 'ml', 6, 400],
     ['pomidory-krojone', 'Pomidory krojone z puszki', 'g', 4, 400, { aliases: ['passata', 'pomidory z puszki'] }],
     ['koncentrat-pomidorowy', 'Koncentrat pomidorowy', 'g', 3, 200],
-    ['bulion', 'Bulion (kostka)', 'szt', 3, 6],
+    ['bulion', 'Bulion (kostka)', 'szt', 3, 6, { aliases: ['bulion warzywny', 'bulion drobiowy', 'kostka rosołowa'] }],
     ['wino-biale', 'Białe wino', 'ml', 25, 750],
   ]),
   ...group('przyprawy', [
@@ -150,6 +151,7 @@ export const INGREDIENTS: Ingredient[] = [
     ['mieszanka-warzyw', 'Mieszanka warzyw mrożona', 'g', 8, 450],
     ['owoce-mrozone', 'Owoce mrożone', 'g', 9, 450],
   ]),
+  ...MORE_INGREDIENTS,
 ];
 
 const byId = new Map(INGREDIENTS.map((i) => [i.id, i]));
@@ -171,6 +173,12 @@ const index = INGREDIENTS.map((i) => ({
   ing: i,
   keys: [i.name, ...(i.aliases ?? [])].map(normalize),
 }));
+
+/** Składnik, którego nazwa lub alias dokładnie odpowiada tekstowi. */
+export function findExact(text: string): Ingredient | undefined {
+  const q = normalize(text);
+  return index.find(({ keys }) => keys.includes(q))?.ing;
+}
 
 /** Wyszukiwanie po nazwie i aliasach: najpierw dopasowania od początku słowa. */
 export function searchIngredients(query: string, limit = 8): Ingredient[] {

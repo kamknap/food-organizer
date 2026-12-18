@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Coverage } from '../components/Coverage';
 import { normalize } from '../data/ingredients';
 import { matchRecipe, suggest, type RecipeMatch } from '../lib/matching';
 import { MEAL_TYPES, TAGS, type MealType, type Tag } from '../lib/types';
 import { useData } from '../store/DataContext';
 import { useSettings } from '../store/settings';
+import { requestAi } from '../lib/aiClient';
+import { toRecipe } from '../lib/ai';
 
 type TabId = 'ready' | 'buy' | 'all' | 'fav';
 
@@ -34,7 +36,26 @@ function RecipeRow({ m, showMissing }: { m: RecipeMatch; showMissing?: boolean }
 }
 
 export function Recipes() {
-  const { recipes, fridge, favorites } = useData();
+  const { recipes, fridge, favorites, saveRecipe } = useData();
+  const navigate = useNavigate();
+  const [genBusy, setGenBusy] = useState(false);
+  const [genError, setGenError] = useState<string | null>(null);
+
+  /** Brakujący przepis tworzy Gemini i od razu zapisuje go na stałe w bazie. */
+  const generate = async (dish: string) => {
+    setGenBusy(true);
+    setGenError(null);
+    try {
+      const [a] = await requestAi({ fridge: [], servings: settings.people, dish });
+      if (!a) throw new Error('Gemini nie zwrócił przepisu.');
+      const id = await saveRecipe({ ...toRecipe(a, settings.people), id: '' });
+      navigate(`/przepisy/${id}`);
+    } catch (e) {
+      setGenError((e as Error).message);
+    } finally {
+      setGenBusy(false);
+    }
+  };
   const [settings] = useSettings();
   const [params, setParams] = useSearchParams();
   const tab = (params.get('tab') as TabId) ?? (fridge.length ? 'ready' : 'all');
@@ -86,6 +107,10 @@ export function Recipes() {
         </Link>
       </div>
 
+      <Link className="btn block" to="/przepisy/ai" style={{ marginBottom: 12 }}>
+        Pomysły z lodówki od Gemini
+      </Link>
+
       <input className="field" type="search" placeholder="Szukaj przepisu lub składnika" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Szukaj przepisu" />
 
       <div className="chips" style={{ marginTop: 10 }}>
@@ -118,6 +143,17 @@ export function Recipes() {
           </button>
         ))}
       </div>
+
+      {q.trim().length >= 3 && all.length < 3 && (
+        <div className="sheet">
+          <div className="title">Nie ma „{q.trim()}”?</div>
+          <p className="muted small">Gemini napisze przepis w Twoim formacie i zapisze go na stałe w Waszej bazie.</p>
+          <button className="btn" disabled={genBusy} onClick={() => generate(q.trim())}>
+            {genBusy ? 'Gemini pisze przepis…' : 'Stwórz przepis z Gemini'}
+          </button>
+          {genError && <div className="notice err">{genError}</div>}
+        </div>
+      )}
 
       {list.length === 0 ? (
         <div className="empty">

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { searchIngredients } from '../data/ingredients';
+import { findExact, searchIngredients } from '../data/ingredients';
 import { CATEGORY_LABELS, type Ingredient } from '../lib/types';
 
 interface Props {
@@ -14,7 +14,7 @@ export function IngredientSearch({ placeholder, onPick, autoFocus }: Props) {
   const [hl, setHl] = useState(0);
   const results = searchIngredients(q, 7);
   const options = q.trim()
-    ? [...results.map((r) => ({ ingredient: r, name: r.name })), ...(results.some((r) => r.name.toLowerCase() === q.trim().toLowerCase()) ? [] : [{ ingredient: undefined, name: q.trim() }])]
+    ? [...results.map((r) => ({ ingredient: r, name: r.name })), ...(findExact(q) ? [] : [{ ingredient: undefined, name: q.trim() }])]
     : [];
 
   const pick = (i: number) => {

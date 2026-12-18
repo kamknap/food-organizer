@@ -20,6 +20,28 @@ export interface RecipeMatch {
   cost: number;
 }
 
+/**
+ * Przelicza ilość składnika między jednostkami, także przez wielkość
+ * opakowania ze słownika (np. 1 opak. masła = 200 g).
+ */
+export function convertFor(ingId: string | null | undefined, amount: number, from: Unit, to: Unit): number | null {
+  const direct = convert(amount, from, to);
+  if (direct != null) return direct;
+  // Łyżki na gramy/mililitry: przybliżenie wystarczające do odejmowania z lodówki.
+  const SPOON: Partial<Record<Unit, number>> = { łyżka: 15, łyżeczka: 5, szczypta: 0.5 };
+  if (SPOON[from] && (to === 'g' || to === 'ml')) return amount * SPOON[from]!;
+  if (SPOON[from] && (to === 'kg' || to === 'l')) return (amount * SPOON[from]!) / 1000;
+  if (SPOON[to] && (from === 'g' || from === 'ml')) return amount / SPOON[to]!;
+  const ing = getIngredient(ingId);
+  if (!ing?.pack || ing.unit === 'opak') return null;
+  if (from === 'opak') return convert(amount * ing.pack, ing.unit, to);
+  if (to === 'opak') {
+    const inIng = convert(amount, from, ing.unit);
+    return inIng == null ? null : inIng / ing.pack;
+  }
+  return null;
+}
+
 /** Suma ilości składnika w lodówce przeliczona na jednostkę `unit` (null: nie da się policzyć). */
 function fridgeAmount(fridge: FridgeItem[], ingId: string, unit?: Unit): { present: boolean; amount: number | null } {
   const items = fridge.filter((f) => f.ingredient_id === ingId);
@@ -28,7 +50,7 @@ function fridgeAmount(fridge: FridgeItem[], ingId: string, unit?: Unit): { prese
   let total = 0;
   for (const it of items) {
     if (it.amount == null || !it.unit) return { present: true, amount: null };
-    const c = convert(it.amount, it.unit, unit);
+    const c = convertFor(ingId, it.amount, it.unit, unit);
     if (c == null) return { present: true, amount: null };
     total += c;
   }
@@ -111,32 +133,57 @@ export function suggest(recipes: Recipe[], fridge: FridgeItem[], servings?: numb
   return { ready, buyFew };
 }
 
+export interface Consumption {
+  /** Nowe ilości pozycji w lodówce. */
+  update: { id: string; amount: number }[];
+  /** Pozycje zużyte w całości. */
+  remove: string[];
+  /** Pozycje, których ilości nie da się policzyć (brak ilości lub nieprzeliczalne jednostki). */
+  unknown: string[];
+}
+
 /** Odejmuje od lodówki składniki zużyte w przepisie; zwraca zmiany do zapisania. */
-export function consumeFromFridge(
-  recipe: Recipe,
-  fridge: FridgeItem[],
-  servings: number,
-): { update: { id: string; amount: number }[]; remove: string[] } {
+export function consumeFromFridge(recipe: Recipe, fridge: FridgeItem[], servings: number): Consumption {
   const scale = servings / recipe.servings;
-  const update: { id: string; amount: number }[] = [];
-  const remove: string[] = [];
+  const left = new Map(fridge.map((f) => [f.id, f.amount]));
+  const touched = new Set<string>();
+  const unknown = new Set<string>();
   for (const ri of recipe.ingredients) {
-    if (!ri.ing || ri.amount == null || !ri.unit) continue;
-    let need = ri.amount * scale;
+    if (!ri.ing) continue;
     const ids = [ri.ing, ...(ri.alt ?? [])];
-    for (const f of fridge) {
-      if (need <= 0) break;
-      if (!f.ingredient_id || !ids.includes(f.ingredient_id) || f.amount == null || !f.unit) continue;
-      const needInItem = convert(need, ri.unit, f.unit);
-      if (needInItem == null) continue;
-      if (f.amount - needInItem <= 0.0001) {
-        remove.push(f.id);
-        need -= convert(f.amount, f.unit, ri.unit) ?? need;
+    const items = fridge.filter((f) => f.ingredient_id && ids.includes(f.ingredient_id));
+    if (!items.length) continue;
+    if (ri.amount == null || !ri.unit) {
+      // „Trochę”, „do smaku”: nie wiemy ile, użytkownik zdecyduje.
+      if (!getIngredient(ri.ing)?.staple) unknown.add(items[0].id);
+      continue;
+    }
+    let need = ri.amount * scale;
+    for (const f of items) {
+      if (need <= 0.0001) break;
+      const have = left.get(f.id);
+      const needInItem = have != null && f.unit ? convertFor(f.ingredient_id, need, ri.unit, f.unit) : null;
+      if (have == null || needInItem == null) {
+        unknown.add(f.id);
+        need = 0;
+        break;
+      }
+      touched.add(f.id);
+      if (have - needInItem <= 0.0001) {
+        left.set(f.id, 0);
+        need -= convertFor(f.ingredient_id, have, f.unit!, ri.unit) ?? need;
       } else {
-        update.push({ id: f.id, amount: f.amount - needInItem });
+        left.set(f.id, have - needInItem);
         need = 0;
       }
     }
   }
-  return { update, remove };
+  const update: Consumption['update'] = [];
+  const remove: string[] = [];
+  for (const id of touched) {
+    const a = left.get(id)!;
+    if (a <= 0.0001) remove.push(id);
+    else update.push({ id, amount: Math.round(a * 1000) / 1000 });
+  }
+  return { update, remove, unknown: [...unknown].filter((id) => !touched.has(id)) };
 }

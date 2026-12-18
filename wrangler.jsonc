@@ -1,11 +1,22 @@
 {
-  // Cloudflare Workers: serwuje zbudowaną aplikację z katalogu dist.
+  // Cloudflare Workers: serwuje zbudowaną aplikację z katalogu dist,
+  // a /api/* obsługuje worker/index.ts (propozycje z Gemini).
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "food-organizer",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-16",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // Publiczne dane Supabase (do sprawdzania, czy użytkownik jest zalogowany).
+  // GEMINI_API_KEY ustawia się jako sekret w panelu Cloudflare, nie tutaj.
+  "vars": {
+    "SUPABASE_URL": "https://hivdycvjtipzsguwtlxf.supabase.co",
+    "SUPABASE_KEY": "sb_publishable_DpbcX4yBikdUF5nSF-IW1w_nMVbBnIU",
+    "GEMINI_MODEL": "gemini-3.5-flash"
   },
   // Podglądy dla pull requestów (npx wrangler preview).
   "previews": {}
