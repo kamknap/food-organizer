@@ -1,0 +1,79 @@
+import { useEffect, useState } from 'react';
+import { useSession } from '../Gate';
+import { useData } from '../store/DataContext';
+import { useSettings } from '../store/settings';
+import { supabase } from '../store/supabase';
+
+export function More() {
+  const session = useSession();
+  const { fridge, recipes, error } = useData();
+  const [settings, setSettings] = useSettings();
+  const [household, setHousehold] = useState<{ invite_code: string; members: string[] } | null>(null);
+
+  useEffect(() => {
+    if (!supabase || !session.householdId) return;
+    Promise.all([
+      supabase.from('households').select('invite_code').eq('id', session.householdId).single(),
+      supabase.from('household_members').select('display_name').eq('household_id', session.householdId),
+    ]).then(([h, m]) => setHousehold({ invite_code: h.data?.invite_code ?? '', members: (m.data ?? []).map((x) => x.display_name) }));
+  }, [session.householdId]);
+
+  const exportData = () => {
+    const blob = new Blob([JSON.stringify({ fridge, recipes: recipes.filter((r) => r.custom) }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `spizarnia-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+  };
+
+  return (
+    <>
+      <h1>Ustawienia</h1>
+
+      <h2>Na ile osób gotujesz</h2>
+      <p className="muted small">Przepisy przeliczają się na tę liczbę osób.</p>
+      <div className="stepper">
+        <button onClick={() => setSettings({ people: Math.max(1, settings.people - 1) })} aria-label="Mniej osób">
+          −
+        </button>
+        <span>{settings.people}</span>
+        <button onClick={() => setSettings({ people: Math.min(20, settings.people + 1) })} aria-label="Więcej osób">
+          +
+        </button>
+      </div>
+
+      <h2>Gospodarstwo</h2>
+      {session.mode === 'local' ? (
+        <p className="muted">
+          Tryb lokalny: dane są tylko na tym urządzeniu. Po podłączeniu bazy Supabase pojawi się logowanie i wspólna lodówka.
+        </p>
+      ) : (
+        <>
+          <p>
+            Zalogowano jako <b>{session.userName}</b>.
+            {household && household.members.length > 0 && <> Członkowie: {household.members.join(', ')}.</>}
+          </p>
+          {household?.invite_code && (
+            <>
+              <p className="muted small">Kod zaproszenia. Druga osoba wpisuje go po zalogowaniu.</p>
+              <div className="code">{household.invite_code}</div>
+            </>
+          )}
+          <div className="actions">
+            <button className="btn ghost" style={{ marginLeft: -10 }} onClick={session.signOut}>
+              Wyloguj
+            </button>
+          </div>
+        </>
+      )}
+
+      <h2>Kopia danych</h2>
+      <p className="muted small">Plik z lodówką i Twoimi przepisami, np. do zapisania na Dysku Google.</p>
+      <button className="btn secondary" onClick={exportData}>
+        Pobierz kopię
+      </button>
+
+      {error && <div className="notice err">Błąd synchronizacji: {error}</div>}
+    </>
+  );
+}
