@@ -149,9 +149,14 @@ export function Recipes() {
         </div>
       </div>
 
-      <Link className="btn block" to="/przepisy/ai" style={{ marginBottom: 12 }}>
-        Pomysły z lodówki od Gemini
-      </Link>
+      <div className="row" style={{ marginBottom: 12, gap: 8 }}>
+        <Link className="btn" to="/przepisy/ai" style={{ flex: 3, whiteSpace: 'nowrap' }}>
+          Pomysły z lodówki
+        </Link>
+        <Link className="btn secondary" to="/przepisy/import" style={{ flex: 2, whiteSpace: 'nowrap' }}>
+          Importuj
+        </Link>
+      </div>
 
       <input className="field" type="search" placeholder="Szukaj przepisu lub składnika" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Szukaj przepisu" />
 

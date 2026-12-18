@@ -318,3 +318,9 @@ h1.question { font-size: 32px; line-height: 1.1; margin: 4px 0 10px; }
 .macro-line b { color: var(--ink); font-weight: 600; }
 .day-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 .day-head span { font-size: 13px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Import przepisu */
+.shots { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 4px; }
+.shot { position: relative; width: 72px; height: 96px; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--line); }
+.shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.shot .icon-btn { position: absolute; top: 2px; right: 2px; width: 28px; height: 28px; min-height: 0; background: rgba(255, 255, 255, 0.9); border-radius: 50%; }

@@ -17,6 +17,8 @@ export default defineConfig({
         display: 'standalone',
         background_color: '#f2f4ef',
         theme_color: '#2b5a43',
+        // Android: „Udostępnij” z TikToka, Instagrama lub przeglądarki otwiera import przepisu.
+        share_target: { action: '/przepisy/import', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
         icons: [
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
         ],

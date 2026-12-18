@@ -1,4 +1,4 @@
-import type { AiRecipe, ProfileRequest, ProfileResult, SuggestRequest } from './ai';
+import type { AiRecipe, ImportRequest, ImportResult, ProfileRequest, ProfileResult, SuggestRequest } from './ai';
 import { profileForAi } from './profile';
 import { useData } from '../store/DataContext';
 import { supabase } from '../store/supabase';
@@ -35,3 +35,6 @@ export function useAi(): (body: SuggestRequest) => Promise<AiRecipe[]> {
 }
 
 export const analyzeProfile = (body: ProfileRequest) => post<ProfileResult>('/api/profile', body);
+
+/** Przepis z linku, wklejonego tekstu albo zrzutów ekranu. */
+export const importRecipe = (body: ImportRequest) => post<ImportResult>('/api/import', body);

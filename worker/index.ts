@@ -1,10 +1,11 @@
 /**
- * Cloudflare Worker: serwuje aplikację (assets) i obsługuje /api/suggest,
+ * Cloudflare Worker: serwuje aplikację (assets) i obsługuje /api/suggest, /api/profile i /api/import (przepis z linku lub zrzutu),
  * który prosi Gemini o przepisy z produktów w lodówce. Klucz Gemini jest
  * sekretem Workera (GEMINI_API_KEY), więc nie trafia do przeglądarki.
  */
 import { INGREDIENTS } from '../src/data/ingredients';
-import type { AiRecipe, ProfileRequest, ProfileResult, SuggestRequest } from '../src/lib/ai';
+import type { AiRecipe, ImportRequest, ImportResult, ProfileRequest, ProfileResult, SuggestRequest } from '../src/lib/ai';
+import { fetchSource, findUrl, type Source } from './sources';
 import { MEAL_TYPES, TAGS, UNITS } from '../src/lib/types';
 
 interface Env {
@@ -131,15 +132,17 @@ Przykład stylu kroków: „Górę camemberta naciąć w kratę.”, „Smażyć
 Słownik składników (id=nazwa): ${DICTIONARY}`;
 }
 
-async function callGemini(env: Env, model: string, text: string, schema: object | null): Promise<Response> {
+type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
+
+async function callGemini(env: Env, model: string, content: string | Part[], schema: object | null, temperature = 0.9): Promise<Response> {
   const started = Date.now();
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY! },
     body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text }] }],
+      contents: [{ role: 'user', parts: typeof content === 'string' ? [{ text: content }] : content }],
       generationConfig: {
-        temperature: 0.9,
+        temperature,
         // Limit długości chroni przed zapętloną, nieskończenie długą odpowiedzią.
         maxOutputTokens: 8192,
         responseMimeType: 'application/json',
@@ -157,13 +160,18 @@ async function callGemini(env: Env, model: string, text: string, schema: object 
  * Wysyła prompt do Gemini: model z ustawień, a gdy jest przeciążony lub
  * niedostępny, kolejne darmowe modele. Zwraca sparsowany JSON albo błąd.
  */
-async function generate<T>(env: Env, text: string, schema: object): Promise<{ data: T; model: string } | { error: string }> {
+async function generate<T>(
+  env: Env,
+  text: string | Part[],
+  schema: object,
+  temperature?: number,
+): Promise<{ data: T; model: string } | { error: string }> {
   const models = [...new Set([env.GEMINI_MODEL || 'gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'])];
   let last = '';
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      let r = await callGemini(env, model, text, schema);
-      if (r.status === 400) r = await callGemini(env, model, text, null);
+      let r = await callGemini(env, model, text, schema, temperature);
+      if (r.status === 400) r = await callGemini(env, model, text, null, temperature);
       if (r.status === 404) {
         last = `Model ${model} niedostępny`;
         break;
@@ -221,7 +229,82 @@ Słownik składników (id=nazwa): ${DICTIONARY}`;
   return json({ summary: String(r.data.summary ?? ''), avoid: ids(r.data.avoid), prefer: ids(r.data.prefer) });
 }
 
-const ROUTES: Record<string, (req: Request, env: Env) => Promise<Response>> = { '/api/suggest': suggest, '/api/profile': profile };
+const RECIPE_ITEM = (SCHEMA.properties.recipes as { items: { properties: object; required: string[] } }).items;
+const IMPORT_SCHEMA = {
+  type: 'object',
+  properties: {
+    found: { type: 'boolean', description: 'czy w materiale jest przepis (składniki lub sposób przygotowania)' },
+    servings: { type: 'integer', description: 'na ile osób jest przepis w źródle; 2, jeśli nie podano' },
+    recipe: { type: 'object', properties: RECIPE_ITEM.properties, required: RECIPE_ITEM.required },
+  },
+  required: ['found', 'servings', 'recipe'],
+};
+
+const KIND_LABEL: Record<Source['kind'], string> = {
+  strona: 'strony internetowej',
+  tiktok: 'opisu filmu z TikToka',
+  instagram: 'podpisu posta z Instagrama',
+  youtube: 'opisu filmu z YouTube',
+};
+
+function importPrompt(from: string): string {
+  return `Przepisz przepis z ${from} na zwięzły polski przepis w formacie aplikacji.
+- Zachowaj danie, składniki i ilości ze źródła. Przetłumacz na polski, zamień jednostki amerykańskie (cup, oz, lb, tbsp, tsp, °F) na metryczne i łyżki.
+- Jeśli źródło podaje składniki bez ilości, oszacuj typowe ilości. Jeśli brakuje kroków, napisz je na podstawie składników i opisu.
+- W "servings" wpisz, na ile osób jest przepis w źródle (2, jeśli nie podano); ilości mają odpowiadać tej liczbie.
+- Pomiń reklamy, hasztagi, historie autora i komentarze.
+- Jeśli w materiale nie ma żadnego przepisu (ani składników, ani sposobu przygotowania), ustaw "found" na false i zwróć pusty przepis.
+${STYLE.replace('- Ilości podawaj dla podanej liczby osób. ', '- ')}
+
+Słownik składników (id=nazwa): ${DICTIONARY}`;
+}
+
+const MAX_IMAGES = 4;
+
+async function importRecipe(req: Request, env: Env): Promise<Response> {
+  const q = (await req.json()) as ImportRequest;
+  const images = (q.images ?? []).slice(0, MAX_IMAGES).filter((i) => /^image\/(jpeg|png|webp)$/.test(i.mime) && i.data);
+  let parts: Part[];
+  if (images.length) {
+    const from = images.length > 1 ? 'zrzutów ekranu (to kolejne części jednego przepisu)' : 'zrzutu ekranu';
+    parts = [
+      { text: `${importPrompt(from)}${q.text?.trim() ? `\n\nDopisek użytkownika: ${q.text.trim()}` : ''}` },
+      ...images.map((i) => ({ inlineData: { mimeType: i.mime, data: i.data } })),
+    ];
+  } else {
+    const link = q.url?.trim() || findUrl(q.text ?? '');
+    const pasted = (link ? (q.text ?? '').replace(link, '') : (q.text ?? '')).trim();
+    let source: Source | null = null;
+    if (link) {
+      source = await fetchSource(link);
+      if (!source && pasted.length < 40)
+        return json({ error: 'Nie udało się odczytać tego linku. Zrób zrzut ekranu przepisu albo wklej jego tekst.' }, 422);
+    } else if (pasted.length < 20) {
+      return json({ error: 'Wklej link, tekst przepisu albo dodaj zrzut ekranu.' }, 400);
+    }
+    const material = [source?.text ?? '', pasted ? `Tekst wklejony przez użytkownika:\n${pasted}` : ''].filter(Boolean).join('\n\n');
+    const from = source ? KIND_LABEL[source.kind] : 'wklejonego tekstu';
+    parts = [{ text: `${importPrompt(from)}\n\nMateriał:\n<<<\n${material}\n>>>` }];
+  }
+  const r = await generate<{ found?: boolean; servings?: number; recipe?: AiRecipe }>(env, parts, IMPORT_SCHEMA, 0.3);
+  if ('error' in r) return json({ error: r.error }, 502);
+  const recipe = r.data.recipe;
+  if (!r.data.found || !recipe?.title || !recipe.ingredients?.length) {
+    const error = images.length
+      ? 'Na zrzucie nie widać przepisu. Spróbuj zrzutu z listą składników.'
+      : 'Nie znalazłem przepisu w opisie. Na TikToku i Instagramie przepis bywa tylko w filmie: zrób zrzut ekranu z listą składników albo wklej tekst.';
+    return json({ error }, 422);
+  }
+  const servings = Math.min(20, Math.max(1, Math.round(r.data.servings || 2)));
+  const result: ImportResult = { recipe, servings, model: r.model };
+  return json(result);
+}
+
+const ROUTES: Record<string, (req: Request, env: Env) => Promise<Response>> = {
+  '/api/suggest': suggest,
+  '/api/profile': profile,
+  '/api/import': importRecipe,
+};
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
