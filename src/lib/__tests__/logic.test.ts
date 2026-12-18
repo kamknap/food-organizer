@@ -144,3 +144,17 @@ w kratę.`);
     expect(p.steps).toEqual(['Piekarnik 190 termoobieg.', 'Górę camemberta nacinamy w kratę.']);
   });
 });
+
+describe('przeliczanie przy odejmowaniu', () => {
+  const recipe = (ing: string, amount: number, unit: FridgeItem['unit']) =>
+    ({ id: 'r', title: 't', meal_types: [], tags: [], servings: 2, steps: [], ingredients: [{ ing, name: ing, amount, unit: unit! }] }) as Parameters<typeof consumeFromFridge>[0];
+  it('mąka 1 kg minus 4 łyżki (po 10 g)', () => {
+    expect(consumeFromFridge(recipe('maka', 4, 'łyżka'), [fridge('maka', 1, 'kg')], 2).update[0].amount).toBeCloseTo(0.96);
+    expect(consumeFromFridge(recipe('maka', 4, 'łyżka'), [fridge('maka', 1, 'opak')], 2).update[0].amount).toBeCloseTo(0.96);
+  });
+  it('olej w opakowaniu, przepis w łyżkach albo mililitrach', () => {
+    expect(consumeFromFridge(recipe('olej', 2, 'łyżka'), [fridge('olej', 1, 'opak')], 2).update[0].amount).toBeCloseTo(1 - 2 / 60);
+    expect(consumeFromFridge(recipe('olej', 30, 'ml'), [fridge('olej', 1, 'opak')], 2).update[0].amount).toBeCloseTo(1 - 2 / 60);
+    expect(consumeFromFridge(recipe('olej', 1, 'łyżeczka'), [fridge('olej', 500, 'ml')], 2).update[0].amount).toBeCloseTo(495);
+  });
+});

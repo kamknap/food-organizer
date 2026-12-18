@@ -20,23 +20,51 @@ export interface RecipeMatch {
   cost: number;
 }
 
-/**
- * Przelicza ilość składnika między jednostkami, także przez wielkość
- * opakowania ze słownika (np. 1 opak. masła = 200 g).
- */
-export function convertFor(ingId: string | null | undefined, amount: number, from: Unit, to: Unit): number | null {
+/** Ile gramów waży łyżka produktu sypkiego (domyślnie 15 g, tyle co łyżka płynu w ml). */
+const SPOON_GRAMS: Record<string, number> = {
+  maka: 10,
+  'maka-pelnoziarnista': 10,
+  'maka-kukurydziana': 10,
+  'cukier-puder': 8,
+  kakao: 7,
+  'bulka-tarta': 8,
+  'platki-owsiane': 6,
+};
+const SPOONS: Partial<Record<Unit, number>> = { łyżka: 1, łyżeczka: 1 / 3, szczypta: 1 / 30 };
+
+/** Przeliczenie bez opakowań: g/kg, ml/l oraz łyżki w obie strony. */
+function basic(ingId: string | null | undefined, amount: number, from: Unit, to: Unit): number | null {
   const direct = convert(amount, from, to);
   if (direct != null) return direct;
-  // Łyżki na gramy/mililitry: przybliżenie wystarczające do odejmowania z lodówki.
-  const SPOON: Partial<Record<Unit, number>> = { łyżka: 15, łyżeczka: 5, szczypta: 0.5 };
-  if (SPOON[from] && (to === 'g' || to === 'ml')) return amount * SPOON[from]!;
-  if (SPOON[from] && (to === 'kg' || to === 'l')) return (amount * SPOON[from]!) / 1000;
-  if (SPOON[to] && (from === 'g' || from === 'ml')) return amount / SPOON[to]!;
+  const sf = SPOONS[from];
+  const st = SPOONS[to];
+  if (sf && st) return (amount * sf) / st;
+  const spoon = (u: Unit) => (u === 'g' || u === 'kg' ? (SPOON_GRAMS[ingId ?? ''] ?? 15) : 15);
+  // Łyżki na gramy lub mililitry: przybliżenie wystarczające do odejmowania z lodówki.
+  if (sf && (to === 'g' || to === 'ml' || to === 'kg' || to === 'l')) {
+    const base = to === 'kg' ? 'g' : to === 'l' ? 'ml' : to;
+    return convert(amount * sf * spoon(to), base, to);
+  }
+  if (st && (from === 'g' || from === 'ml' || from === 'kg' || from === 'l')) {
+    const base = from === 'kg' ? 'g' : from === 'l' ? 'ml' : from;
+    const inBase = convert(amount, from, base)!;
+    return inBase / (st * spoon(from));
+  }
+  return null;
+}
+
+/**
+ * Przelicza ilość składnika między jednostkami, także przez łyżki i przez
+ * wielkość opakowania ze słownika (np. 1 opak. masła = 200 g, olej = 60 łyżek).
+ */
+export function convertFor(ingId: string | null | undefined, amount: number, from: Unit, to: Unit): number | null {
+  const b = basic(ingId, amount, from, to);
+  if (b != null) return b;
   const ing = getIngredient(ingId);
   if (!ing?.pack || ing.unit === 'opak') return null;
-  if (from === 'opak') return convert(amount * ing.pack, ing.unit, to);
+  if (from === 'opak') return basic(ingId, amount * ing.pack, ing.unit, to);
   if (to === 'opak') {
-    const inIng = convert(amount, from, ing.unit);
+    const inIng = basic(ingId, amount, from, ing.unit);
     return inIng == null ? null : inIng / ing.pack;
   }
   return null;
