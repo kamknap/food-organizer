@@ -128,6 +128,7 @@ label.lbl { display: block; font-size: 14px; font-weight: 600; color: var(--mute
 
 .chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; margin: 0 -20px; padding-inline: 20px; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
+.chips.wrap { flex-wrap: wrap; overflow: visible; }
 .chip {
   flex: none; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line);
   background: transparent; font-size: 15px; font-weight: 550; cursor: pointer; white-space: nowrap;

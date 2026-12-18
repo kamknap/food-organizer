@@ -15,11 +15,14 @@ import {
   rankCandidates,
   shoppingForPlan,
   slotKey,
+  filtersForAi,
+  PLAN_FILTERS,
   type Candidate,
+  type PlanFilter,
   type Slot,
 } from '../lib/planner';
 import { householdAvoid, householdPrefer } from '../lib/profile';
-import { MEAL_TYPES, TAGS, type MealType, type PlanItem, type Recipe, type Tag } from '../lib/types';
+import { MEAL_TYPES, type MealType, type PlanItem, type Recipe } from '../lib/types';
 import { formatQuantity } from '../lib/units';
 import { newId } from '../store/backend';
 import { useData } from '../store/DataContext';
@@ -32,7 +35,8 @@ interface PlannerState {
   start: string;
   days: number;
   meals: MealType[];
-  tags: Tag[];
+  /** Filtry planera (dieta, tanie, mało składników…). */
+  tags: PlanFilter[];
   people: number;
   /** Ile dni z rzędu jeść to samo danie (resztki). */
   batch: number;
@@ -185,9 +189,16 @@ function Setup({
         ))}
       </div>
 
-      <label className="lbl">Dieta</label>
+      <label className="lbl">Dieta i budżet</label>
       <div className="chips">
-        {TAGS.map((t) => (
+        {PLAN_FILTERS.slice(0, 3).map((t) => (
+          <button key={t.id} className={'chip' + (o.tags.includes(t.id) ? ' on' : '')} onClick={() => set({ tags: toggle(o.tags, t.id) })}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div className="chips wrap">
+        {PLAN_FILTERS.slice(3).map((t) => (
           <button key={t.id} className={'chip' + (o.tags.includes(t.id) ? ' on' : '')} onClick={() => set({ tags: toggle(o.tags, t.id) })}>
             {t.label}
           </button>
@@ -334,12 +345,12 @@ function SlotDeck({
       const list = await ai({
         fridge: fridgeLeft.map((f) => ({ name: f.name, ing: f.ingredient_id ?? undefined, amount: f.amount, unit: f.unit })),
         meal: slot.meal,
-        tags: st.tags,
+        tags: filtersForAi(st.tags).tags,
         servings: st.people,
-        note: 'Propozycje do planu posiłków na kilka dni: proste domowe dania z łatwo dostępnych składników. Lodówka to podpowiedź, nie warunek.',
+        note: `Propozycje do planu posiłków na kilka dni: proste domowe dania z łatwo dostępnych składników. Lodówka to podpowiedź, nie warunek.${filtersForAi(st.tags).note ? ` Wymagania: ${filtersForAi(st.tags).note}.` : ''}`,
         exclude: pool.map((r) => r.title).slice(0, 40),
       });
-      const fresh = list.map((a) => toRecipe(a, st.people)).map((r) => ({ ...r, meal_types: r.meal_types.includes(slot.meal) ? r.meal_types : [...r.meal_types, slot.meal], tags: [...new Set([...r.tags, ...st.tags])] }));
+      const fresh = list.map((a) => toRecipe(a, st.people)).map((r) => ({ ...r, meal_types: r.meal_types.includes(slot.meal) ? r.meal_types : [...r.meal_types, slot.meal], tags: [...new Set([...r.tags, ...filtersForAi(st.tags).tags])] }));
       update({ aiPool: [...st.aiPool, ...fresh] });
     } catch (e) {
       setAiError((e as Error).message);

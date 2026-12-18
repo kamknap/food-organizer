@@ -12,6 +12,8 @@ export interface SuggestRequest {
   exclude?: string[];
   /** Konkretne danie do wygenerowania (np. z wyszukiwarki): wtedy jeden przepis, niezależnie od lodówki. */
   dish?: string;
+  /** Przeglądanie bazy: popularne dania bez opierania się na lodówce. */
+  browse?: boolean;
   /** Profil smaku domowników z wywiadu jedzeniowego. */
   profile?: string;
 }

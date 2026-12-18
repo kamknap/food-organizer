@@ -1,6 +1,7 @@
 import { getIngredient } from '../data/ingredients';
 import { consumeFromFridge, convertFor, estimateCost, isRequired, matchRecipe, type RecipeMatch } from './matching';
-import { MEAL_TYPES, type FridgeItem, type MealType, type PlanItem, type Recipe, type ShoppingItem, type Tag, type Unit } from './types';
+import { AVOID_OPTIONS } from './profile';
+import { MEAL_TYPES, TAGS, type FridgeItem, type MealType, type PlanItem, type Recipe, type ShoppingItem, type Tag, type Unit } from './types';
 
 export interface Slot {
   day: string;
@@ -72,7 +73,7 @@ export function fridgeAfter(fridge: FridgeItem[], cooked: Cooked[]): FridgeItem[
 
 export interface CandidateOptions {
   meal: MealType;
-  tags: Tag[];
+  tags: PlanFilter[];
   /** Lodówka pomniejszona o dania już zaplanowane. */
   fridge: FridgeItem[];
   favorites: Set<string>;
@@ -96,6 +97,64 @@ export interface Candidate extends RecipeMatch {
   shared: number;
 }
 
+export type PlanFilter = Tag | 'tanie' | 'malo-skladnikow' | 'z-lodowki' | 'bez-glutenu' | 'bez-laktozy';
+
+/** Filtry planera: tagi przepisów i cechy liczone z ich składników. */
+export const PLAN_FILTERS: { id: PlanFilter; label: string; ai: string }[] = [
+  ...TAGS.map((t) => ({ id: t.id as PlanFilter, label: t.label, ai: '' })),
+  { id: 'tanie', label: 'Tanie', ai: 'tanie, do ok. 7 zł za porcję' },
+  { id: 'malo-skladnikow', label: 'Mało składników', ai: 'najwyżej 5 głównych składników' },
+  { id: 'z-lodowki', label: 'Z tego, co mam', ai: 'głównie z produktów z lodówki' },
+  { id: 'bez-glutenu', label: 'Bez glutenu', ai: 'bez glutenu' },
+  { id: 'bez-laktozy', label: 'Bez laktozy', ai: 'bez nabiału z laktozą' },
+];
+
+const isTag = (f: PlanFilter): f is Tag => TAGS.some((t) => t.id === f);
+
+/** Szacowany koszt porcji, gdyby kupić wszystkie składniki (proporcjonalnie do opakowań). */
+export function costPerServing(r: Recipe): number {
+  let total = 0;
+  for (const i of r.ingredients.filter(isRequired)) {
+    const ing = getIngredient(i.ing);
+    if (!ing?.price) continue;
+    const a = i.amount != null && i.unit ? convertFor(i.ing, i.amount, i.unit, ing.unit) : null;
+    total += a != null ? (ing.price * a) / (ing.pack ?? 1) : ing.price * 0.25;
+  }
+  return total / r.servings;
+}
+
+const usesAny = (r: Recipe, ids: Set<string>) =>
+  r.ingredients.some((i) => !i.optional && i.ing && ids.has(i.ing) && !(i.alt ?? []).some((a) => !ids.has(a)));
+let gluten: Set<string> | undefined;
+let lactose: Set<string> | undefined;
+
+/** Czy przepis spełnia filtr (poza „Z tego, co mam”, które zależy od lodówki). */
+export function matchesFilter(r: Recipe, f: PlanFilter): boolean {
+  if (isTag(f)) return r.tags.includes(f);
+  // Świeże propozycje Gemini dostały te wymagania w zapytaniu: nie odrzucamy ich po fakcie.
+  if (r.source === 'ai' && !r.custom) return true;
+  switch (f) {
+    case 'tanie':
+      return costPerServing(r) <= 7;
+    case 'malo-skladnikow':
+      return r.ingredients.filter(isRequired).length <= 5;
+    case 'bez-glutenu':
+      return !usesAny(r, (gluten ??= new Set(AVOID_OPTIONS.Gluten())));
+    case 'bez-laktozy':
+      return !usesAny(r, (lactose ??= new Set(AVOID_OPTIONS['Nabiał']())));
+    default:
+      return true;
+  }
+}
+
+/** Tagi i opis filtrów dla zapytania do Gemini. */
+export function filtersForAi(filters: PlanFilter[]): { tags: Tag[]; note: string } {
+  return {
+    tags: filters.filter(isTag),
+    note: PLAN_FILTERS.filter((f) => f.ai && filters.includes(f.id)).map((f) => f.ai).join(', '),
+  };
+}
+
 const hash = (s: string) => {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
@@ -112,9 +171,9 @@ export function rankCandidates(recipes: Recipe[], o: CandidateOptions): Candidat
     .filter(
       (r) =>
         r.meal_types.includes(o.meal) &&
-        o.tags.every((t) => r.tags.includes(t)) &&
+        o.tags.every((t) => matchesFilter(r, t)) &&
         !o.exclude.has(r.id) &&
-        !r.ingredients.some((i) => !i.optional && i.ing && o.avoid?.has(i.ing) && !(i.alt ?? []).some((a) => !o.avoid!.has(a))),
+        !(o.avoid && usesAny(r, o.avoid)),
     )
     .map((r) => {
       const m = matchRecipe(r, o.fridge, o.servings);
@@ -132,6 +191,12 @@ export function rankCandidates(recipes: Recipe[], o: CandidateOptions): Candidat
         hash(r.id + o.seed) * 0.8;
       return { ...m, score, favorite, shared };
     })
+    .filter(
+      (c) =>
+        !o.tags.includes('z-lodowki') ||
+        (c.recipe.source === 'ai' && !c.recipe.custom) ||
+        c.have.length >= Math.max(1, (c.have.length + c.missing.length) * 0.6),
+    )
     .sort((a, b) => b.score - a.score);
 }
 

@@ -42,6 +42,41 @@ export function Recipes() {
   const ai = useAi();
   const [genBusy, setGenBusy] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
+  const [moreBusy, setMoreBusy] = useState(false);
+  const [moreMsg, setMoreMsg] = useState<{ text: string; err?: boolean } | null>(null);
+
+  /** „Wyświetl więcej”: Gemini dopisuje 3 nowe przepisy do bazy (na stałe), pod obecne filtry. */
+  const loadMore = async () => {
+    setMoreBusy(true);
+    setMoreMsg(null);
+    try {
+      const list = await ai({
+        fridge: tab === 'buy' ? fridge.map((f) => ({ name: f.name, ing: f.ingredient_id ?? undefined, amount: f.amount, unit: f.unit })) : [],
+        browse: tab !== 'buy',
+        meal,
+        tags,
+        servings: settings.people,
+        note: tab === 'buy' ? 'Każdy przepis ma wymagać dokupienia 1–3 produktów, resztę mamy w lodówce.' : undefined,
+        exclude: recipes.map((r) => r.title).slice(0, 80),
+      });
+      for (const a of list) {
+        const r = toRecipe(a, settings.people);
+        await saveRecipe({
+          ...r,
+          id: '',
+          meal_types: meal && !r.meal_types.includes(meal) ? [...r.meal_types, meal] : r.meal_types,
+          tags: [...new Set([...r.tags, ...tags])],
+        });
+      }
+      const n = list.length;
+      const word = n === 1 ? 'nowy przepis' : n >= 2 && n <= 4 ? 'nowe przepisy' : 'nowych przepisów';
+      setMoreMsg({ text: `Dodano ${n} ${word} od Gemini. Zostają w Waszej bazie.` });
+    } catch (e) {
+      setMoreMsg({ text: (e as Error).message, err: true });
+    } finally {
+      setMoreBusy(false);
+    }
+  };
 
   /** Brakujący przepis tworzy Gemini i od razu zapisuje go na stałe w bazie. */
   const generate = async (dish: string) => {
@@ -196,6 +231,16 @@ export function Recipes() {
             <RecipeRow key={m.recipe.id} m={m} showMissing={tab === 'buy' || tab === 'fav'} />
           ))}
         </ul>
+      )}
+
+      {(tab === 'all' || tab === 'buy') && (
+        <div className="actions" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+          <button className="btn secondary block" disabled={moreBusy} onClick={loadMore}>
+            {moreBusy ? 'Gemini szuka przepisów…' : 'Wyświetl więcej przepisów'}
+          </button>
+          {moreBusy && <p className="muted small" style={{ margin: 0 }}>To zwykle trwa od kilkunastu sekund do minuty.</p>}
+          {moreMsg && <div className={'notice' + (moreMsg.err ? ' err' : '')}>{moreMsg.text}</div>}
+        </div>
       )}
     </>
   );

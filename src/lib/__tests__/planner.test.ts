@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SEED_RECIPES } from '../../data/recipes';
-import { addDays, dayLabel, fridgeAfter, leftoverSlots, planSlots, rankCandidates, shoppingForPlan } from '../planner';
+import { addDays, costPerServing, dayLabel, filtersForAi, fridgeAfter, leftoverSlots, matchesFilter, planSlots, rankCandidates, shoppingForPlan } from '../planner';
 import type { FridgeItem, ShoppingItem } from '../types';
 
 let n = 0;
@@ -80,5 +80,28 @@ describe('planer', () => {
     const left = fridgeAfter([fridge('jajka', 10, 'szt')], [{ recipe: pj, servings: pj.servings }]);
     const eggs = pj.ingredients.find((i) => i.ing === 'jajka')!;
     expect(left[0].amount).toBeCloseTo(10 - eggs.amount!);
+  });
+});
+
+describe('filtry planera', () => {
+  const base = { meal: 'obiad' as const, fridge: [], favorites: new Set<string>(), servings: 2, exclude: new Set<string>(), planned: [], seed: 'f' };
+  it('tanie: do 7 zł za porcję, łosoś odpada', () => {
+    const c = rankCandidates(SEED_RECIPES, { ...base, tags: ['tanie'] });
+    expect(c.length).toBeGreaterThan(0);
+    expect(c.every((x) => costPerServing(x.recipe) <= 7)).toBe(true);
+  });
+  it('mało składników, bez glutenu i bez laktozy', () => {
+    for (const f of ['malo-skladnikow', 'bez-glutenu', 'bez-laktozy'] as const) {
+      const all = SEED_RECIPES.filter((r) => matchesFilter(r, f));
+      expect(all.length, f).toBeGreaterThan(0);
+      expect(all.length, f).toBeLessThan(SEED_RECIPES.length);
+    }
+    expect(matchesFilter(recipe('pasta-jajeczna'), 'bez-glutenu')).toBe(false);
+  });
+  it('z tego, co mam: pusta lodówka nic nie daje', () => {
+    expect(rankCandidates(SEED_RECIPES, { ...base, tags: ['z-lodowki'] })).toEqual([]);
+  });
+  it('dla Gemini: tagi osobno, reszta opisem', () => {
+    expect(filtersForAi(['vege', 'tanie'])).toEqual({ tags: ['vege'], note: 'tanie, do ok. 7 zł za porcję' });
   });
 });
