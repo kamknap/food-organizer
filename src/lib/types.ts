@@ -121,11 +121,25 @@ export interface CustomRecipeRow {
   created_at: string;
 }
 
+/** Jedno danie w planie posiłków. Resztki wskazują ugotowane wcześniej danie (leftover_of). */
+export interface PlanItem {
+  id: string;
+  /** Data w formacie RRRR-MM-DD (czas lokalny). */
+  day: string;
+  meal: MealType;
+  recipe_id: string;
+  /** Ile porcji ugotować (dla resztek: ile porcji zjeść). */
+  servings: number;
+  leftover_of: string | null;
+  created_at: string;
+}
+
 export interface Tables {
   fridge_items: FridgeItem;
   shopping_items: ShoppingItem;
   favorites: Favorite;
   recipes: CustomRecipeRow;
+  meal_plan: PlanItem;
 }
 
 export type TableName = keyof Tables;

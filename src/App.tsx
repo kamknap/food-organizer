@@ -1,7 +1,8 @@
 import { NavLink, Route, Routes } from 'react-router-dom';
-import { IconBook, IconCart, IconFridge, IconMore } from './components/icons';
+import { IconBook, IconCalendar, IconCart, IconFridge, IconMore } from './components/icons';
 import { AiSuggest } from './pages/AiSuggest';
 import { Fridge } from './pages/Fridge';
+import { Planner } from './pages/Planner';
 import { More } from './pages/More';
 import { RecipeDetail } from './pages/RecipeDetail';
 import { RecipeEditor } from './pages/RecipeEditor';
@@ -22,6 +23,7 @@ export function App() {
           <Route path="/przepisy/ai" element={<AiSuggest />} />
           <Route path="/przepisy/:id" element={<RecipeDetail />} />
           <Route path="/przepisy/:id/edytuj" element={<RecipeEditor />} />
+          <Route path="/plan" element={<Planner />} />
           <Route path="/zakupy" element={<Shopping />} />
           <Route path="/ustawienia" element={<More />} />
         </Routes>
@@ -35,6 +37,10 @@ export function App() {
           <NavLink to="/przepisy">
             <IconBook />
             Przepisy
+          </NavLink>
+          <NavLink to="/plan">
+            <IconCalendar />
+            Plan
           </NavLink>
           <NavLink to="/zakupy">
             <span style={{ position: 'relative', display: 'inline-flex' }}>
