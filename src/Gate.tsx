@@ -34,6 +34,8 @@ function SupabaseGate({ children }: { children: ReactNode }) {
   const sb = supabase!;
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [householdId, setHouseholdId] = useState<string | null | undefined>(undefined);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     sb.auth.getSession().then(({ data }) => setSession(data.session));
@@ -43,15 +45,36 @@ function SupabaseGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!session) return setHouseholdId(session === null ? null : undefined);
+    setLoadError(null);
     sb.from('household_members')
       .select('household_id')
       .eq('user_id', session.user.id)
+      .order('created_at', { ascending: true })
       .limit(1)
-      .then(({ data }) => setHouseholdId(data?.[0]?.household_id ?? null));
-  }, [sb, session]);
+      .then(({ data, error }) => {
+        // Błąd (np. brak uprawnień) to nie to samo co brak gospodarstwa: nie proponujemy wtedy zakładania nowego.
+        if (error) setLoadError(error.message);
+        else setHouseholdId(data?.[0]?.household_id ?? null);
+      });
+  }, [sb, session, retry]);
 
   const backend = useMemo(() => (householdId ? supabaseBackend(sb, householdId) : null), [sb, householdId]);
 
+  if (loadError)
+    return (
+      <main className="app login">
+        <h1>Brak połączenia z bazą</h1>
+        <div className="notice err">{loadError}</div>
+        <div className="actions">
+          <button className="btn" onClick={() => setRetry((r) => r + 1)}>
+            Spróbuj ponownie
+          </button>
+          <button className="btn ghost" onClick={() => sb.auth.signOut()}>
+            Wyloguj
+          </button>
+        </div>
+      </main>
+    );
   if (session === undefined || (session && householdId === undefined)) return <div className="app muted">Ładowanie…</div>;
   if (!session) return <Login />;
   const name = displayName(session);

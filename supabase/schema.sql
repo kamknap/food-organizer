@@ -63,6 +63,12 @@ create table if not exists public.recipes (
   created_at timestamptz not null default now()
 );
 
+-- Nowe projekty Supabase nie nadają już automatycznie uprawnień do tabel;
+-- dostęp do wierszy i tak ograniczają zasady RLS poniżej.
+grant usage on schema public to authenticated;
+grant select on public.households, public.household_members to authenticated;
+grant select, insert, update, delete on public.fridge_items, public.shopping_items, public.favorites, public.recipes to authenticated;
+
 -- Czy zalogowany użytkownik należy do gospodarstwa.
 create or replace function public.is_member(hid uuid)
 returns boolean language sql stable security definer set search_path = public as $$
