@@ -20,7 +20,7 @@ export function RecipeDetail() {
   const [flash, setFlash] = useState<string | null>(null);
   const [plan, setPlan] = useState<Consumption | null>(null);
   const [usedUp, setUsedUp] = useState<Set<string>>(new Set());
-  const [adding, setAdding] = useState<RecipeIngredient | null>(null);
+  const [adding, setAdding] = useState<{ ri: RecipeIngredient; to: 'fridge' | 'list' } | null>(null);
 
   useEffect(() => {
     if (!flash) return;
@@ -142,7 +142,7 @@ export function RecipeDetail() {
                   className={'mini' + (inFridge(ri) ? ' on' : '')}
                   aria-label={`Dodaj do lodówki: ${ingName(ri)}`}
                   title="Dodaj do lodówki"
-                  onClick={() => setAdding(adding === ri ? null : ri)}
+                  onClick={() => setAdding(adding?.ri === ri && adding.to === 'fridge' ? null : { ri, to: 'fridge' })}
                 >
                   <IconFridge />
                 </button>
@@ -150,12 +150,28 @@ export function RecipeDetail() {
                   className={'mini' + (onList(ri) ? ' on' : '')}
                   aria-label={`Dodaj do listy zakupów: ${ingName(ri)}`}
                   title="Dodaj do listy zakupów"
-                  onClick={() => toList(ri)}
+                  onClick={() => (onList(ri) ? toList(ri) : setAdding(adding?.ri === ri && adding.to === 'list' ? null : { ri, to: 'list' }))}
                 >
                   <IconCart />
                 </button>
               </span>
-              {adding === ri && (
+              {adding?.ri === ri && adding.to === 'list' && (
+                <div className="ing-sheet">
+                  <AmountSheet
+                    title={`${ingName(ri)} na listę zakupów`}
+                    initialAmount={needed(ri).amount != null ? Math.round(needed(ri).amount! * 100) / 100 : null}
+                    initialUnit={needed(ri).unit ?? getIngredient(ri.ing)?.unit}
+                    confirmLabel="Dodaj do listy"
+                    onCancel={() => setAdding(null)}
+                    onConfirm={async ({ amount, unit }) => {
+                      await data.addToShopping([{ ingredient_id: ri.ing ?? null, name: ingName(ri), amount, unit }]);
+                      setAdding(null);
+                      setFlash(`Dodano do listy zakupów: ${ingName(ri)}`);
+                    }}
+                  />
+                </div>
+              )}
+              {adding?.ri === ri && adding.to === 'fridge' && (
                 <div className="ing-sheet">
                   <AmountSheet
                     title={`${ingName(ri)} do lodówki`}
