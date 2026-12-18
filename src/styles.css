@@ -203,6 +203,9 @@ label.lbl { display: block; font-size: 14px; font-weight: 600; color: var(--mute
 .ingredients .dot.miss { background: transparent; box-shadow: inset 0 0 0 2px var(--saffron); }
 .ingredients .nm { flex: 1; }
 .ingredients .opt { color: var(--muted); font-size: 14px; }
+.ingredients li:has(.ing-sheet) { flex-wrap: wrap; }
+.ing-sheet { flex-basis: 100%; }
+.ing-sheet .sheet { margin: 6px 0 4px; }
 .ing-actions { display: inline-flex; gap: 2px; flex: none; align-self: center; margin-right: -6px; }
 .mini {
   width: 34px; height: 34px; border-radius: 999px; border: 0; background: transparent; color: var(--muted);

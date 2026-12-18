@@ -41,7 +41,11 @@ export function IngredientSearch({ placeholder, onPick, autoFocus }: Props) {
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') setHl((h) => Math.min(h + 1, options.length - 1));
           else if (e.key === 'ArrowUp') setHl((h) => Math.max(h - 1, 0));
-          else if (e.key === 'Enter') pick(hl);
+          else if (e.key === 'Enter') {
+            // Bez tego Enter przechodzi do panelu ilości, który od razu się zatwierdza.
+            e.preventDefault();
+            pick(hl);
+          }
           else if (e.key === 'Escape') setQ('');
         }}
         aria-label={placeholder}
