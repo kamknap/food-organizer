@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AmountSheet } from '../components/AmountSheet';
+import { MacroPanel } from '../components/MacroPanel';
 import { IconBack, IconCart, IconFridge, IconHeart } from '../components/icons';
 import { getIngredient } from '../data/ingredients';
 import { boughtAmount, consumeFromFridge, isRequired, matchRecipe, type Consumption } from '../lib/matching';
 import type { RecipeIngredient } from '../lib/types';
 import { MEAL_TYPES, TAGS } from '../lib/types';
+import { recipeNutrition } from '../lib/nutrition';
 import { formatQuantity } from '../lib/units';
 import { itemName, useData } from '../store/DataContext';
 import { useSettings } from '../store/settings';
@@ -123,6 +125,7 @@ export function RecipeDetail() {
         {recipe.time_min && <span>{recipe.time_min} min</span>}
         {labels.length > 0 && <span>{labels.join(', ')}</span>}
       </div>
+      <MacroPanel n={recipeNutrition(recipe, servings)} servings={servings} />
 
       <ul className="ingredients">
         {recipe.ingredients.map((ri, i) => {
