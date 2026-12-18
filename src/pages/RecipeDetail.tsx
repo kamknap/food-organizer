@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AmountSheet } from '../components/AmountSheet';
 import { IconBack, IconCart, IconFridge, IconHeart } from '../components/icons';
 import { getIngredient } from '../data/ingredients';
 import { boughtAmount, consumeFromFridge, isRequired, matchRecipe, type Consumption } from '../lib/matching';
@@ -19,6 +20,7 @@ export function RecipeDetail() {
   const [flash, setFlash] = useState<string | null>(null);
   const [plan, setPlan] = useState<Consumption | null>(null);
   const [usedUp, setUsedUp] = useState<Set<string>>(new Set());
+  const [adding, setAdding] = useState<RecipeIngredient | null>(null);
 
   useEffect(() => {
     if (!flash) return;
@@ -50,12 +52,8 @@ export function RecipeDetail() {
     if (miss) return { amount: miss.amount ?? null, unit: miss.amount != null ? (miss.unit ?? null) : null };
     return ri.amount != null && ri.unit ? { amount: ri.amount * scale, unit: ri.unit } : { amount: null, unit: null };
   };
-  const toFridge = async (ri: RecipeIngredient) => {
-    // W domu produkt jest zwykle w całym opakowaniu; ilość można potem poprawić w lodówce.
-    const q = boughtAmount({ ingredient_id: ri.ing ?? null, ...needed(ri) });
-    await data.addToFridge([{ ingredient_id: ri.ing ?? null, name: ingName(ri), ...q }]);
-    setFlash(`${ingName(ri)} w lodówce${q.amount != null ? `: ${formatQuantity(q.amount, q.unit)}` : ''}. Ilość zmienisz w zakładce Lodówka.`);
-  };
+  /** Podpowiedź ilości w panelu: zwykle całe opakowanie. */
+  const suggested = (ri: RecipeIngredient) => boughtAmount({ ingredient_id: ri.ing ?? null, ...needed(ri) });
   const toList = async (ri: RecipeIngredient) => {
     if (onList(ri)) return setFlash(`${ingName(ri)} już jest na liście zakupów.`);
     await data.addToShopping([{ ingredient_id: ri.ing ?? null, name: ingName(ri), ...needed(ri) }]);
@@ -144,7 +142,7 @@ export function RecipeDetail() {
                   className={'mini' + (inFridge(ri) ? ' on' : '')}
                   aria-label={`Dodaj do lodówki: ${ingName(ri)}`}
                   title="Dodaj do lodówki"
-                  onClick={() => toFridge(ri)}
+                  onClick={() => setAdding(adding === ri ? null : ri)}
                 >
                   <IconFridge />
                 </button>
@@ -157,6 +155,23 @@ export function RecipeDetail() {
                   <IconCart />
                 </button>
               </span>
+              {adding === ri && (
+                <div className="ing-sheet">
+                  <AmountSheet
+                    title={`${ingName(ri)} do lodówki`}
+                    initialAmount={suggested(ri).amount}
+                    initialUnit={suggested(ri).unit ?? getIngredient(ri.ing)?.unit}
+                    withExpiry
+                    confirmLabel="Dodaj do lodówki"
+                    onCancel={() => setAdding(null)}
+                    onConfirm={async (v) => {
+                      await data.addToFridge([{ ingredient_id: ri.ing ?? null, name: ingName(ri), ...v }]);
+                      setAdding(null);
+                      setFlash(`${ingName(ri)} w lodówce${v.amount != null ? `: ${formatQuantity(v.amount, v.unit)}` : ''}.`);
+                    }}
+                  />
+                </div>
+              )}
             </li>
           );
         })}
