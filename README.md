@@ -26,7 +26,7 @@ Bez pliku `.env.local` aplikacja działa w **trybie lokalnym** (dane tylko w tej
 
 1. Załóż projekt na [supabase.com](https://supabase.com) (plan Free, region np. Frankfurt).
 2. **SQL Editor → New query**: wklej zawartość `supabase/schema.sql` i uruchom.
-3. **Authentication → Providers → Google**: włącz i wklej Client ID / Secret z Google Cloud Console (OAuth client typu „Web”, redirect URI podany przez Supabase). Logowanie linkiem e-mail działa bez tego kroku.
+3. **Authentication → Sign In / Providers → Email**: wyłącz „Confirm email”. Logowanie jest e-mailem i hasłem, więc aplikacja nie wysyła maili (darmowy plan pozwala tylko na kilka maili na godzinę). Opcjonalnie Google: skonfiguruj dostawcę w Supabase i ustaw `VITE_GOOGLE_LOGIN=true`.
 4. **Authentication → URL Configuration**: dodaj adres aplikacji (np. `https://spizarnia.pages.dev`) do Site URL i Redirect URLs.
 5. **Project Settings → API**: `Project URL` (bez `/rest/v1/`) i klucz `publishable` wpisz do `.env.production` (dla wersji online) lub `.env.local` (lokalnie).
 
