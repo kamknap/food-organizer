@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Coverage } from '../components/Coverage';
 import { IconCheck, IconHeart, IconX } from '../components/icons';
 import { toRecipe } from '../lib/ai';
-import { requestAi } from '../lib/aiClient';
+import { useAi } from '../lib/aiClient';
 import {
   addDays,
   cookedFromPlan,
@@ -18,6 +18,7 @@ import {
   type Candidate,
   type Slot,
 } from '../lib/planner';
+import { householdAvoid, householdPrefer } from '../lib/profile';
 import { MEAL_TYPES, TAGS, type MealType, type PlanItem, type Recipe, type Tag } from '../lib/types';
 import { formatQuantity } from '../lib/units';
 import { newId } from '../store/backend';
@@ -287,7 +288,10 @@ function SlotDeck({
   used: Set<string>;
 }) {
   const data = useData();
+  const ai = useAi();
   const [batch, setBatch] = useState(st.batch);
+  const avoid = useMemo(() => householdAvoid(data.profiles), [data.profiles]);
+  const prefer = useMemo(() => householdPrefer(data.profiles), [data.profiles]);
   const [busy, setBusy] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -314,8 +318,10 @@ function SlotDeck({
         exclude: new Set([...st.rejected, ...used]),
         planned: cookedRecipes,
         seed: slotKey(slot),
+        avoid,
+        prefer,
       }),
-    [pool, slot, st.tags, st.rejected, fridgeLeft, data.favorites, servings, used, cookedRecipes],
+    [pool, slot, st.tags, st.rejected, fridgeLeft, data.favorites, servings, used, cookedRecipes, avoid, prefer],
   );
   const top: Candidate | undefined = candidates[0];
   const isAi = (r: Recipe) => st.aiPool.some((x) => x.id === r.id);
@@ -324,7 +330,7 @@ function SlotDeck({
     setAiBusy(true);
     setAiError(null);
     try {
-      const list = await requestAi({
+      const list = await ai({
         fridge: fridgeLeft.map((f) => ({ name: f.name, ing: f.ingredient_id ?? undefined, amount: f.amount, unit: f.unit })),
         meal: slot.meal,
         tags: st.tags,

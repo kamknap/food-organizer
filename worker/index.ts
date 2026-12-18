@@ -4,7 +4,7 @@
  * sekretem Workera (GEMINI_API_KEY), więc nie trafia do przeglądarki.
  */
 import { INGREDIENTS } from '../src/data/ingredients';
-import type { AiRecipe, SuggestRequest } from '../src/lib/ai';
+import type { AiRecipe, ProfileRequest, ProfileResult, SuggestRequest } from '../src/lib/ai';
 import { MEAL_TYPES, TAGS, UNITS } from '../src/lib/types';
 
 interface Env {
@@ -62,6 +62,16 @@ const SCHEMA = {
   required: ['recipes'],
 };
 
+const PROFILE_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string', description: '3–5 zdań: co ta osoba lubi, czego unika, jak gotuje' },
+    avoid: { type: 'array', items: { type: 'string' }, description: 'id ze słownika: składniki, których nie je lub na które ma alergię' },
+    prefer: { type: 'array', items: { type: 'string' }, description: 'id ze słownika: składniki, które lubi (do 15)' },
+  },
+  required: ['summary', 'avoid', 'prefer'],
+};
+
 const DICTIONARY = INGREDIENTS.map((i) => `${i.id}=${i.name}`).join('; ');
 
 const STYLE = `- Ilości podawaj dla podanej liczby osób. Jednostki tylko z listy: ${UNITS.join(', ')}.
@@ -69,10 +79,18 @@ const STYLE = `- Ilości podawaj dla podanej liczby osób. Jednostki tylko z lis
 - Styl zwięzły i minimalistyczny: krótki tytuł, bez wstępu, 3–7 kroków w trybie rozkazującym, jedno krótkie zdanie na krok, temperatury i czasy w treści (np. „Piekarnik 190°C termoobieg.”, „Piec 15–18 min.”).
 Przykład stylu kroków: „Górę camemberta naciąć w kratę.”, „Smażyć na mocno rozgrzanej patelni po 3–4 min z każdej strony.”`;
 
+/** Profil z wywiadu: propozycje pasują do niego w około połowie, ograniczenia zawsze. */
+const profileBlock = (q: SuggestRequest, forDish = false) =>
+  q.profile
+    ? forDish
+      ? `\nDomownicy (z wywiadu jedzeniowego):\n${q.profile}\nJeśli ktoś czegoś nie je lub ma alergię, użyj zamiennika, o ile nie zmienia to charakteru dania.\n`
+      : `\nProfil smaku domowników (z wywiadu jedzeniowego):\n${q.profile}\n- Mniej więcej połowa propozycji ma pasować do tego profilu, reszta ma być uniwersalna i różnorodna, żeby odkrywać nowe dania.\n- Alergii i tego, czego ktoś nie je, przestrzegaj zawsze.\n`
+    : '';
+
 function dishPrompt(q: SuggestRequest): string {
   return `Napisz po polsku jeden sprawdzony, klasyczny przepis na: „${q.dish}”, dla ${q.servings} os.
 Zwróć dokładnie 1 przepis w tablicy "recipes". Jeśli nazwa jest ogólna, wybierz najpopularniejszą domową wersję. Pole meal_types ustaw zgodnie z tym, kiedy zwykle się to je.
-${STYLE}
+${profileBlock(q, true)}${STYLE}
 
 Słownik składników (id=nazwa): ${DICTIONARY}`;
 }
@@ -86,7 +104,7 @@ function prompt(q: SuggestRequest): string {
   const tags = (q.tags ?? []).map((t) => TAGS.find((x) => x.id === t)?.label).filter(Boolean).join(', ');
   return `Jesteś kucharzem, który pomaga zużyć to, co jest w domu, i oszczędzać pieniądze.
 Zaproponuj 3 różne przepisy po polsku na: ${meal}${tags ? ` (wymagania: ${tags})` : ''}, dla ${q.servings} os.
-${q.note ? `Dodatkowa prośba: ${q.note}\n` : ''}
+${q.note ? `Dodatkowa prośba: ${q.note}\n` : ''}${profileBlock(q)}
 W lodówce jest:
 ${fridge || '(pusto)'}
 
@@ -102,7 +120,7 @@ Przykład stylu kroków: „Górę camemberta naciąć w kratę.”, „Smażyć
 Słownik składników (id=nazwa): ${DICTIONARY}`;
 }
 
-async function callGemini(env: Env, model: string, text: string, withSchema: boolean): Promise<Response> {
+async function callGemini(env: Env, model: string, text: string, schema: object | null): Promise<Response> {
   const started = Date.now();
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
@@ -114,28 +132,27 @@ async function callGemini(env: Env, model: string, text: string, withSchema: boo
         // Limit długości chroni przed zapętloną, nieskończenie długą odpowiedzią.
         maxOutputTokens: 8192,
         responseMimeType: 'application/json',
-        ...(withSchema ? { responseJsonSchema: SCHEMA } : {}),
+        ...(schema ? { responseJsonSchema: schema } : {}),
       },
     }),
-    // Pojedyncze wywołanie nie może wisieć: po 40 s przechodzimy do następnej próby lub modelu.
-    signal: AbortSignal.timeout(40_000),
+    // Pojedyncze wywołanie nie może wisieć: po 60 s przechodzimy do następnej próby lub modelu.
+    signal: AbortSignal.timeout(60_000),
   }).catch((e: Error) => new Response(JSON.stringify({ error: e.message }), { status: e.name === 'TimeoutError' ? 504 : 500 }));
-  console.log(JSON.stringify({ model, status: res.status, ms: Date.now() - started, schema: withSchema }));
+  console.log(JSON.stringify({ model, status: res.status, ms: Date.now() - started, schema: !!schema }));
   return res;
 }
 
-async function suggest(req: Request, env: Env): Promise<Response> {
-  if (!env.GEMINI_API_KEY) return json({ error: 'Brak klucza Gemini na serwerze (GEMINI_API_KEY).' }, 503);
-  if (!(await authorized(req, env))) return json({ error: 'Zaloguj się, żeby korzystać z propozycji AI.' }, 401);
-  const q = (await req.json()) as SuggestRequest;
-  const text = prompt(q);
-  // Model z ustawień, a gdy jest przeciążony lub niedostępny, kolejne darmowe modele.
+/**
+ * Wysyła prompt do Gemini: model z ustawień, a gdy jest przeciążony lub
+ * niedostępny, kolejne darmowe modele. Zwraca sparsowany JSON albo błąd.
+ */
+async function generate<T>(env: Env, text: string, schema: object): Promise<{ data: T; model: string } | { error: string }> {
   const models = [...new Set([env.GEMINI_MODEL || 'gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'])];
   let last = '';
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      let r = await callGemini(env, model, text, true);
-      if (r.status === 400) r = await callGemini(env, model, text, false);
+      let r = await callGemini(env, model, text, schema);
+      if (r.status === 400) r = await callGemini(env, model, text, null);
       if (r.status === 404) {
         last = `Model ${model} niedostępny`;
         break;
@@ -152,29 +169,59 @@ async function suggest(req: Request, env: Env): Promise<Response> {
         if (attempt === 0) await new Promise((res) => setTimeout(res, 1500));
         continue;
       }
-      if (!r.ok) return json({ error: `Gemini: ${r.status} ${(await r.text()).slice(0, 300)}` }, 502);
+      if (!r.ok) return { error: `Gemini: ${r.status} ${(await r.text()).slice(0, 300)}` };
       const data = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
       const raw = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
-      console.log(JSON.stringify({ model, chars: raw.length, dish: q.dish ?? null }));
+      console.log(JSON.stringify({ model, chars: raw.length }));
       try {
-        const parsed = JSON.parse(raw.replace(/^```json\s*|```$/g, '')) as { recipes: AiRecipe[] };
-        return json({ recipes: parsed.recipes ?? [], model });
+        return { data: JSON.parse(raw.replace(/^```json\s*|```$/g, '')) as T, model };
       } catch {
         last = 'Gemini zwrócił nieczytelną odpowiedź. Spróbuj ponownie.';
         break;
       }
     }
   }
-  return json({ error: last || 'Brak dostępnego modelu Gemini.' }, 502);
+  return { error: last || 'Brak dostępnego modelu Gemini.' };
 }
+
+async function suggest(req: Request, env: Env): Promise<Response> {
+  const q = (await req.json()) as SuggestRequest;
+  const r = await generate<{ recipes?: AiRecipe[] }>(env, prompt(q), SCHEMA);
+  if ('error' in r) return json({ error: r.error }, 502);
+  return json({ recipes: r.data.recipes ?? [], model: r.model });
+}
+
+const VALID_IDS = new Set(INGREDIENTS.map((i) => i.id));
+
+async function profile(req: Request, env: Env): Promise<Response> {
+  const q = (await req.json()) as ProfileRequest;
+  const text = `Na podstawie wywiadu jedzeniowego opisz po polsku gusta osoby „${q.author}”, tak żeby kucharz mógł dobierać jej przepisy.
+W "summary" napisz 3–5 krótkich zdań w trzeciej osobie: co lubi, czego unika, ile ma czasu, jakie kuchnie i smaki, budżet. Bez wstępu i ocen.
+W "avoid" podaj id składników ze słownika, których nie je albo na które ma alergię (także wynikające z diety i alergii z otwartej odpowiedzi).
+W "prefer" podaj do 15 id składników ze słownika, które pasują do jej gustu.
+
+Wywiad:
+${q.interview}
+
+Słownik składników (id=nazwa): ${DICTIONARY}`;
+  const r = await generate<ProfileResult>(env, text, PROFILE_SCHEMA);
+  if ('error' in r) return json({ error: r.error }, 502);
+  const ids = (a: unknown) => (Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string' && VALID_IDS.has(x)) : []);
+  return json({ summary: String(r.data.summary ?? ''), avoid: ids(r.data.avoid), prefer: ids(r.data.prefer) });
+}
+
+const ROUTES: Record<string, (req: Request, env: Env) => Promise<Response>> = { '/api/suggest': suggest, '/api/profile': profile };
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
-    if (url.pathname === '/api/suggest') {
+    const route = ROUTES[url.pathname];
+    if (route) {
       if (req.method !== 'POST') return json({ error: 'Użyj POST' }, 405);
+      if (!env.GEMINI_API_KEY) return json({ error: 'Brak klucza Gemini na serwerze (GEMINI_API_KEY).' }, 503);
+      if (!(await authorized(req, env))) return json({ error: 'Zaloguj się, żeby korzystać z funkcji AI.' }, 401);
       try {
-        return await suggest(req, env);
+        return await route(req, env);
       } catch (e) {
         return json({ error: (e as Error).message }, 500);
       }

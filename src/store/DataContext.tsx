@@ -1,14 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SEED_RECIPES } from '../data/recipes';
 import { getIngredient, guessIngredient } from '../data/ingredients';
-import type { CustomRecipeRow, Favorite, FridgeItem, PlanItem, Recipe, ShoppingItem, TableName, Tables } from '../lib/types';
+import type { CustomRecipeRow, Favorite, FoodProfile, FridgeItem, PlanItem, Recipe, ShoppingItem, TableName, Tables } from '../lib/types';
 import { convert } from '../lib/units';
-import { TABLES, newId, type Backend } from './backend';
+import { OPTIONAL_TABLES, TABLES, newId, type Backend } from './backend';
 import { localBackend } from './local';
 
 type State = { [K in TableName]: Tables[K][] };
 
-const empty: State = { fridge_items: [], shopping_items: [], favorites: [], recipes: [], meal_plan: [] };
+const empty: State = { fridge_items: [], shopping_items: [], favorites: [], recipes: [], meal_plan: [], food_profiles: [] };
 
 export type NewFridgeItem = Pick<FridgeItem, 'ingredient_id' | 'name' | 'amount' | 'unit'> & {
   expires_on?: string | null;
@@ -27,6 +27,10 @@ interface DataApi {
   plan: PlanItem[];
   /** Tabela planu nie istnieje jeszcze w Supabase: plan zapisuje się tylko na tym urządzeniu. */
   planLocalOnly: boolean;
+  profiles: FoodProfile[];
+  profilesLocalOnly: boolean;
+  /** Zapisuje profil osoby (jeden na osobę: nadpisuje poprzedni). */
+  saveProfile(p: Omit<FoodProfile, 'id' | 'created_at'>): Promise<void>;
   addToFridge(items: NewFridgeItem[]): Promise<void>;
   updateFridge(id: string, patch: Partial<FridgeItem>): Promise<void>;
   removeFromFridge(ids: string[]): Promise<void>;
@@ -73,14 +77,11 @@ export function DataProvider({ backend, userName, children }: { backend: Backend
   const [error, setError] = useState<string | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
-  // Plan posiłków doszedł później: dopóki ktoś nie uruchomi SQL z tabelą meal_plan,
-  // trzymamy plan lokalnie, żeby reszta aplikacji działała bez zmian.
-  const [planLocalOnly, setPlanLocalOnly] = useState(false);
-  const planLocalRef = useRef(false);
-  const store = useCallback(
-    (t: TableName): Backend => (t === 'meal_plan' && planLocalRef.current ? localBackend : backend),
-    [backend],
-  );
+  // Plan posiłków i wywiad doszły później: dopóki ktoś nie uruchomi SQL z ich tabelami,
+  // trzymamy je lokalnie, żeby reszta aplikacji działała bez zmian.
+  const [localOnly, setLocalOnly] = useState<TableName[]>([]);
+  const localRef = useRef(new Set<TableName>());
+  const store = useCallback((t: TableName): Backend => (localRef.current.has(t) ? localBackend : backend), [backend]);
 
   const reload = useCallback(
     async (t: TableName) => {
@@ -88,11 +89,11 @@ export function DataProvider({ backend, userName, children }: { backend: Backend
         const rows = await store(t).list(t);
         setState((s) => ({ ...s, [t]: rows }));
       } catch (e) {
-        if (t === 'meal_plan' && !planLocalRef.current) {
-          planLocalRef.current = true;
-          setPlanLocalOnly(true);
-          const rows = await localBackend.list('meal_plan');
-          setState((s) => ({ ...s, meal_plan: rows }));
+        if (OPTIONAL_TABLES.includes(t) && !localRef.current.has(t)) {
+          localRef.current.add(t);
+          setLocalOnly([...localRef.current]);
+          const rows = await localBackend.list(t);
+          setState((s) => ({ ...s, [t]: rows }));
           return;
         }
         setError((e as Error).message);
@@ -251,7 +252,19 @@ export function DataProvider({ backend, userName, children }: { backend: Backend
       deleteRecipe: (id) => removeRows('recipes')([id]),
 
       plan: state.meal_plan,
-      planLocalOnly,
+      planLocalOnly: localOnly.includes('meal_plan'),
+      profiles: state.food_profiles,
+      profilesLocalOnly: localOnly.includes('food_profiles'),
+      async saveProfile(p) {
+        const existing = stateRef.current.food_profiles.find((x) => x.author === p.author);
+        if (existing) return updateRow('food_profiles')(existing.id, p);
+        const row: FoodProfile = { ...p, id: newId(), created_at: now() };
+        await mutate(
+          'food_profiles',
+          (r) => [...r, row],
+          () => store('food_profiles').insert('food_profiles', [row]),
+        );
+      },
       async addPlanItems(items) {
         const rows: PlanItem[] = items.map((it) => ({ ...it, created_at: now() }));
         await mutate(
@@ -262,7 +275,7 @@ export function DataProvider({ backend, userName, children }: { backend: Backend
       },
       removePlanItems: removeRows('meal_plan'),
     };
-  }, [backend, store, userName, loading, error, state, mutate, planLocalOnly]);
+  }, [backend, store, userName, loading, error, state, mutate, localOnly]);
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }

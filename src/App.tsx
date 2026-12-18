@@ -2,6 +2,7 @@ import { NavLink, Route, Routes } from 'react-router-dom';
 import { IconBook, IconCalendar, IconCart, IconFridge, IconMore } from './components/icons';
 import { AiSuggest } from './pages/AiSuggest';
 import { Fridge } from './pages/Fridge';
+import { Interview } from './pages/Interview';
 import { Planner } from './pages/Planner';
 import { More } from './pages/More';
 import { RecipeDetail } from './pages/RecipeDetail';
@@ -26,6 +27,7 @@ export function App() {
           <Route path="/plan" element={<Planner />} />
           <Route path="/zakupy" element={<Shopping />} />
           <Route path="/ustawienia" element={<More />} />
+          <Route path="/wywiad" element={<Interview />} />
         </Routes>
       </main>
       <nav className="nav" aria-label="Główna nawigacja">

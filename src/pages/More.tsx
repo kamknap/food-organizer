@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useSession } from '../Gate';
 import { useData } from '../store/DataContext';
 import { useSettings } from '../store/settings';
@@ -6,7 +7,8 @@ import { supabase } from '../store/supabase';
 
 export function More() {
   const session = useSession();
-  const { fridge, recipes, error } = useData();
+  const { fridge, recipes, error, profiles, profilesLocalOnly, userName } = useData();
+  const mine = profiles.find((p) => p.author === userName);
   const [settings, setSettings] = useSettings();
   const [password, setPassword] = useState('');
   const [pwMsg, setPwMsg] = useState<string | null>(null);
@@ -43,6 +45,23 @@ export function More() {
           +
         </button>
       </div>
+
+      <h2>Wywiad jedzeniowy</h2>
+      <p className="muted small">
+        15 krótkich pytań o to, co lubicie i czego nie jecie. Gemini dobierze pod to około połowę propozycji, a planer pominie dania, których ktoś nie je.
+      </p>
+      {profiles.map((p) => (
+        <div key={p.id} className="profile-card">
+          <b>{p.author}</b>
+          <p>{p.summary || 'Odpowiedzi zapisane, czekają na analizę Gemini.'}</p>
+        </div>
+      ))}
+      <Link className={mine ? 'btn secondary' : 'btn'} to="/wywiad">
+        {mine ? 'Popraw swoje odpowiedzi' : 'Zacznij wywiad'}
+      </Link>
+      {profilesLocalOnly && profiles.length > 0 && (
+        <p className="muted small">Profil jest na razie tylko na tym telefonie. Żeby był wspólny, uruchom w Supabase plik supabase/wywiad.sql.</p>
+      )}
 
       <h2>Gospodarstwo</h2>
       {session.mode === 'local' ? (

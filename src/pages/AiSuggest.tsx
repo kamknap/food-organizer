@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { IconBack } from '../components/icons';
 import { toRecipe, type SuggestRequest } from '../lib/ai';
-import { requestAi } from '../lib/aiClient';
+import { useAi } from '../lib/aiClient';
 import { matchRecipe } from '../lib/matching';
 import { MEAL_TYPES, TAGS, type MealType, type Recipe, type Tag } from '../lib/types';
 import { formatQuantity } from '../lib/units';
@@ -24,6 +24,7 @@ export function AiSuggest() {
   const nav = useNavigate();
   const { fridge, recipes, saveRecipe } = useData();
   const [settings] = useSettings();
+  const ai = useAi();
   const [meal, setMeal] = useState<MealType | null>(null);
   const [tags, setTags] = useState<Tag[]>([]);
   const [note, setNote] = useState('');
@@ -49,7 +50,7 @@ export function AiSuggest() {
         note: note.trim() || undefined,
         exclude: [...results.map((r) => r.title), ...recipes.filter((r) => r.custom).map((r) => r.title)].slice(0, 30),
       };
-      const list = await requestAi(body);
+      const list = await ai(body);
       keep(list.map((a) => toRecipe(a, settings.people)));
     } catch (e) {
       setError((e as Error).message);
@@ -91,6 +92,7 @@ export function AiSuggest() {
           {busy ? 'Gemini myśli…' : results.length ? 'Zaproponuj inne' : 'Zaproponuj dania'}
         </button>
       </div>
+      {busy && <p className="muted small">To zwykle trwa od kilkunastu sekund do minuty.</p>}
       {error && <div className="notice err">{error}</div>}
 
       <ul className="list">
