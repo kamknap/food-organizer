@@ -137,23 +137,23 @@ export function Recipes() {
 
   return (
     <>
-      <div className="row" style={{ justifyContent: 'space-between' }}>
+      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 8 }}>
         <h1>Przepisy</h1>
         <div className="row">
           <button className="btn ghost fav-link" onClick={() => set('tab', 'fav')} aria-label={`Ulubione: ${favorites.size}`}>
             <IconHeart filled /> {favorites.size}
           </button>
-          <Link className="btn secondary" to="/przepisy/nowy">
+          <Link className="btn secondary" to="/przepisy/nowy" style={{ whiteSpace: 'nowrap', paddingInline: 14 }}>
             Dodaj przepis
           </Link>
         </div>
       </div>
 
-      <div className="row" style={{ marginBottom: 12, gap: 8 }}>
-        <Link className="btn" to="/przepisy/ai" style={{ flex: 3, whiteSpace: 'nowrap' }}>
+      <div className="row" style={{ marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
+        <Link className="btn" to="/przepisy/ai" style={{ flex: '3 1 auto', whiteSpace: 'nowrap' }}>
           Pomysły z lodówki
         </Link>
-        <Link className="btn secondary" to="/przepisy/import" style={{ flex: 2, whiteSpace: 'nowrap' }}>
+        <Link className="btn secondary" to="/przepisy/import" style={{ flex: '2 1 auto', whiteSpace: 'nowrap' }}>
           Importuj
         </Link>
       </div>

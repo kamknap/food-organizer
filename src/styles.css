@@ -99,7 +99,7 @@ p { margin: 0 0 12px; }
 
 /* Kontrolki */
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-align: center; line-height: 1.2;
   min-height: 44px; padding: 0 18px; border-radius: 999px; border: 0;
   background: var(--basil); color: var(--paper); font-weight: 650; cursor: pointer; text-decoration: none;
 }
