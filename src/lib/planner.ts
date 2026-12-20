@@ -123,7 +123,7 @@ export function costPerServing(r: Recipe): number {
   return total / r.servings;
 }
 
-const usesAny = (r: Recipe, ids: Set<string>) =>
+export const usesAny = (r: Recipe, ids: Set<string>) =>
   r.ingredients.some((i) => !i.optional && i.ing && ids.has(i.ing) && !(i.alt ?? []).some((a) => !ids.has(a)));
 let gluten: Set<string> | undefined;
 let lactose: Set<string> | undefined;
