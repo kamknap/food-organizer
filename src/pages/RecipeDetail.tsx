@@ -85,10 +85,12 @@ export function RecipeDetail() {
 
   const applyCooked = async () => {
     if (!plan) return;
-    for (const u of plan.update) await data.updateFridge(u.id, { amount: u.amount });
-    const remove = [...plan.remove, ...usedUp];
-    if (remove.length) await data.removeFromFridge(remove);
+    // Panel zamykamy od razu: w trakcie zapisu pozycje znikają z lodówki, a panel by się do nich odwoływał.
+    const todo = plan;
+    const remove = [...todo.remove, ...usedUp];
     setPlan(null);
+    for (const u of todo.update) await data.updateFridge(u.id, { amount: u.amount });
+    if (remove.length) await data.removeFromFridge(remove);
     setFlash('Lodówka zaktualizowana');
   };
 
@@ -217,7 +219,8 @@ export function RecipeDetail() {
           ) : (
             <ul className="list">
               {plan.update.map((u) => {
-                const f = byId.get(u.id)!;
+                const f = byId.get(u.id);
+                if (!f) return null;
                 return (
                   <li key={u.id} className="item">
                     <span className="name">{itemName(f)}</span>
@@ -227,14 +230,19 @@ export function RecipeDetail() {
                   </li>
                 );
               })}
-              {plan.remove.map((id) => (
-                <li key={id} className="item">
-                  <span className="name">{itemName(byId.get(id)!)}</span>
-                  <span className="qty">zużyte w całości</span>
-                </li>
-              ))}
+              {plan.remove.map((id) => {
+                const f = byId.get(id);
+                if (!f) return null;
+                return (
+                  <li key={id} className="item">
+                    <span className="name">{itemName(f)}</span>
+                    <span className="qty">zużyte w całości</span>
+                  </li>
+                );
+              })}
               {plan.unknown.map((id) => {
-                const f = byId.get(id)!;
+                const f = byId.get(id);
+                if (!f) return null;
                 const on = usedUp.has(id);
                 return (
                   <li key={id} className="item">
