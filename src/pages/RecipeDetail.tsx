@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AmountSheet } from '../components/AmountSheet';
+import { RecipeChat } from '../components/RecipeChat';
 import { IngredientGroups } from '../components/IngredientList';
 import { MacroPanel } from '../components/MacroPanel';
 import { IconBack, IconCart, IconFridge, IconHeart } from '../components/icons';
@@ -331,6 +332,8 @@ export function RecipeDetail() {
           </button>
         </div>
       )}
+
+      <RecipeChat key={recipe.id} recipe={recipe} servings={servings} missing={match.missing[0] && ingName(match.missing[0].ri)} />
     </>
   );
 }

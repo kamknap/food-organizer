@@ -1,4 +1,5 @@
 import { toIngredients, type AiRecipe, type ImportRequest, type ImportResult, type ProfileRequest, type ProfileResult, type SpicesRequest, type SuggestRequest } from './ai';
+import type { ChatRequest, ChatResult } from './chat';
 import { profileForAi } from './profile';
 import { historyForAi } from './recommend';
 import { amountText } from './spices';
@@ -41,6 +42,13 @@ export const analyzeProfile = (body: ProfileRequest) => post<ProfileResult>('/ap
 
 /** Przepis z linku, wklejonego tekstu albo zrzutów ekranu. */
 export const importRecipe = (body: ImportRequest) => post<ImportResult>('/api/import', body);
+
+/** Odpowiedź Gemini na pytanie o otwarty przepis. */
+export async function askAboutRecipe(body: ChatRequest): Promise<string> {
+  const { answer } = await post<ChatResult>('/api/chat', body);
+  if (!answer) throw new Error('Gemini nie odpowiedział. Spróbuj ponownie.');
+  return answer;
+}
 
 /** Przyprawy z ilościami do zapisanego przepisu, dla jego własnej liczby porcji. */
 export async function requestSpices(r: Recipe): Promise<RecipeIngredient[]> {

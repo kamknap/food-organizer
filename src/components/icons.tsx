@@ -29,3 +29,9 @@ export const IconCheck = () => (
 export const IconBack = () => (
   <svg viewBox="0 0 24 24" {...s}><path d="M15 5l-7 7 7 7" /></svg>
 );
+export const IconChat = () => (
+  <svg viewBox="0 0 24 24" {...s}><path d="M5 4.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5v-3.5H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z" /></svg>
+);
+export const IconSend = () => (
+  <svg viewBox="0 0 24 24" {...s}><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+);
