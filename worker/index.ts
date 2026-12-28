@@ -1,10 +1,11 @@
 /**
- * Cloudflare Worker: serwuje aplikację (assets) i obsługuje /api/suggest, /api/profile i /api/import (przepis z linku lub zrzutu),
+ * Cloudflare Worker: serwuje aplikację (assets) i obsługuje /api/suggest, /api/profile, /api/import (przepis z linku lub zrzutu) i /api/spices (przyprawy do zapisanego przepisu),
  * który prosi Gemini o przepisy z produktów w lodówce. Klucz Gemini jest
  * sekretem Workera (GEMINI_API_KEY), więc nie trafia do przeglądarki.
  */
 import { INGREDIENTS } from '../src/data/ingredients';
-import type { AiRecipe, ImportRequest, ImportResult, ProfileRequest, ProfileResult, SuggestRequest } from '../src/lib/ai';
+import type { AiRecipe, ImportRequest, ImportResult, ProfileRequest, ProfileResult, SpicesRequest, SuggestRequest } from '../src/lib/ai';
+import { isSpiceId } from '../src/data/spices';
 import { fetchSource, findUrl, type Source } from './sources';
 import { MEAL_TYPES, TAGS, UNITS } from '../src/lib/types';
 
@@ -27,6 +28,19 @@ async function authorized(req: Request, env: Env): Promise<boolean> {
   return r.ok;
 }
 
+const RECIPE_INGREDIENT = {
+  type: 'object',
+  properties: {
+    ing: { type: 'string', description: 'id ze słownika albo pusty tekst' },
+    name: { type: 'string' },
+    amount: { type: ['number', 'null'] },
+    unit: { type: ['string', 'null'], enum: [...UNITS, null] },
+    text: { type: 'string', description: 'ilość opisowa, np. „trochę”, gdy brak amount' },
+    optional: { type: 'boolean' },
+  },
+  required: ['ing', 'name', 'amount', 'unit', 'text', 'optional'],
+};
+
 const SCHEMA = {
   type: 'object',
   properties: {
@@ -41,18 +55,7 @@ const SCHEMA = {
           time_min: { type: 'integer' },
           ingredients: {
             type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                ing: { type: 'string', description: 'id ze słownika albo pusty tekst' },
-                name: { type: 'string' },
-                amount: { type: ['number', 'null'] },
-                unit: { type: ['string', 'null'], enum: [...UNITS, null] },
-                text: { type: 'string', description: 'ilość opisowa, np. „trochę”, gdy brak amount' },
-                optional: { type: 'boolean' },
-              },
-              required: ['ing', 'name', 'amount', 'unit', 'text', 'optional'],
-            },
+            items: RECIPE_INGREDIENT,
           },
           steps: { type: 'array', items: { type: 'string' } },
         },
@@ -75,8 +78,12 @@ const PROFILE_SCHEMA = {
 
 const DICTIONARY = INGREDIENTS.map((i) => `${i.id}=${i.name}`).join('; ');
 
+const SPICES = `- Podaj wszystkie przyprawy, także sól i pieprz, każdą jako osobny składnik z "ing" ze słownika, "amount" i "optional": true. Jednostka „łyżeczka” (0.25, 0.5, 1, 1.5…), „szczypta” przy śladowych ilościach, „szt” dla liści laurowych, ziela i goździków. Nie pisz „do smaku” i nie łącz kilku przypraw w jeden składnik.`;
+
 const STYLE = `- Ilości podawaj dla podanej liczby osób. Jednostki tylko z listy: ${UNITS.join(', ')}.
 - W polu "ing" wpisz id składnika ze słownika poniżej, jeśli pasuje; inaczej pusty tekst.
+${SPICES}
+- W krokach napisz, kiedy dodać przyprawy, po nazwie.
 - Styl zwięzły i minimalistyczny: krótki tytuł, bez wstępu, 3–7 kroków w trybie rozkazującym, jedno krótkie zdanie na krok, temperatury i czasy w treści (np. „Piekarnik 190°C termoobieg.”, „Piec 15–18 min.”).
 Przykład stylu kroków: „Górę camemberta naciąć w kratę.”, „Smażyć na mocno rozgrzanej patelni po 3–4 min z każdej strony.”`;
 
@@ -131,6 +138,8 @@ Zasady:
 - Przynajmniej jeden przepis ma być możliwy bez żadnych zakupów, jeśli to realne.
 - Ilości podawaj dla ${q.servings} os. Jednostki tylko z listy: ${UNITS.join(', ')}.
 - W polu "ing" wpisz id składnika ze słownika poniżej, jeśli pasuje; inaczej pusty tekst.
+${SPICES}
+- W krokach napisz, kiedy dodać przyprawy, po nazwie.
 - Styl zwięzły i minimalistyczny: krótki tytuł, bez wstępu, 3–7 kroków w trybie rozkazującym, jedno krótkie zdanie na krok, temperatury i czasy w treści (np. „Piekarnik 190°C termoobieg.”, „Piec 15–18 min.”).
 ${q.exclude?.length ? `- Nie proponuj: ${q.exclude.join(', ')}.\n` : ''}
 Przykład stylu kroków: „Górę camemberta naciąć w kratę.”, „Smażyć na mocno rozgrzanej patelni po 3–4 min z każdej strony.”
@@ -306,10 +315,40 @@ async function importRecipe(req: Request, env: Env): Promise<Response> {
   return json(result);
 }
 
+const SPICES_SCHEMA = {
+  type: 'object',
+  properties: { spices: { type: 'array', items: RECIPE_INGREDIENT } },
+  required: ['spices'],
+};
+
+const SPICE_DICTIONARY = INGREDIENTS.filter((i) => isSpiceId(i.id)).map((i) => `${i.id}=${i.name}`).join('; ');
+
+async function spices(req: Request, env: Env): Promise<Response> {
+  const q = (await req.json()) as SpicesRequest;
+  if (!q.title || !Array.isArray(q.ingredients) || !Array.isArray(q.steps)) return json({ error: 'Niepełny przepis.' }, 400);
+  const text = `Dobierz przyprawy z ilościami do przepisu „${q.title}” dla ${q.servings} os.
+- Zwróć tylko przyprawy w tablicy "spices", bez innych składników.
+- Uwzględnij każdą przyprawę wymienioną w krokach. Jeśli kroki mówią tylko „doprawić” albo nic nie mówią, dobierz 2–5 typowych dla tego dania.
+- Do dań na słodko dodaj tylko to, co naprawdę pasuje (np. cynamon, szczypta soli).
+${SPICES}
+
+Składniki:
+${q.ingredients.map((x) => `- ${x}`).join('\n')}
+
+Kroki:
+${q.steps.map((x, i) => `${i + 1}. ${x}`).join('\n')}
+
+Słownik przypraw (id=nazwa): ${SPICE_DICTIONARY}`;
+  const r = await generate<{ spices?: AiRecipe['ingredients'] }>(env, text, SPICES_SCHEMA, 0.3);
+  if ('error' in r) return json({ error: r.error }, 502);
+  return json({ spices: (r.data.spices ?? []).filter((s) => isSpiceId(s.ing)) });
+}
+
 const ROUTES: Record<string, (req: Request, env: Env) => Promise<Response>> = {
   '/api/suggest': suggest,
   '/api/profile': profile,
   '/api/import': importRecipe,
+  '/api/spices': spices,
 };
 
 export default {

@@ -1,6 +1,8 @@
-import type { AiRecipe, ImportRequest, ImportResult, ProfileRequest, ProfileResult, SuggestRequest } from './ai';
+import { toIngredients, type AiRecipe, type ImportRequest, type ImportResult, type ProfileRequest, type ProfileResult, type SpicesRequest, type SuggestRequest } from './ai';
 import { profileForAi } from './profile';
 import { historyForAi } from './recommend';
+import { amountText } from './spices';
+import type { Recipe, RecipeIngredient } from './types';
 import { useData } from '../store/DataContext';
 import { supabase } from '../store/supabase';
 
@@ -39,3 +41,15 @@ export const analyzeProfile = (body: ProfileRequest) => post<ProfileResult>('/ap
 
 /** Przepis z linku, wklejonego tekstu albo zrzutów ekranu. */
 export const importRecipe = (body: ImportRequest) => post<ImportResult>('/api/import', body);
+
+/** Przyprawy z ilościami do zapisanego przepisu, dla jego własnej liczby porcji. */
+export async function requestSpices(r: Recipe): Promise<RecipeIngredient[]> {
+  const body: SpicesRequest = {
+    title: r.title,
+    servings: r.servings,
+    ingredients: r.ingredients.map((ri) => `${ri.name} ${amountText(ri)}`.trim()),
+    steps: r.steps,
+  };
+  const data = await post<{ spices?: AiRecipe['ingredients'] }>('/api/spices', body);
+  return toIngredients(data.spices ?? []);
+}

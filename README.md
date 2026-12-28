@@ -6,7 +6,8 @@ Aplikacja webowa (PWA) do zarządzania jedzeniem: wirtualna lodówka, przepisy d
 
 - **Lodówka**: wyszukiwarka ~130 ogólnych składników (bez polskich znaków też działa), ilości z jednostkami, daty ważności i „zużyj najpierw”.
 - **Przepisy**: ponad 100 przepisów startowych w zwięzłym formacie, filtr posiłku (śniadanie, lunch, obiad, kolacja, na słodko) i tagów (vege, wysokobiałkowe, do 20 min), wyszukiwarka.
-- Zakładki **Mogę zrobić** i **Dokup** (1–3 brakujące składniki, przyprawy się nie liczą) z szacunkowym kosztem w zł.
+- Zakładki **Mogę zrobić** i **Dokup** (1–3 brakujące składniki) z szacunkowym kosztem w zł.
+- **Przyprawy** w każdym przepisie, do którego pasują: osobna, opcjonalna grupa z ilością w łyżeczkach i gramach. Ich brak nie przenosi dania do „Dokup”.
 - **Porcje**: przeliczanie ilości na liczbę osób; dopasowanie do lodówki uwzględnia ilości.
 - **Ulubione**, **własne przepisy** (z wklejaniem przepisu z notatek), „Ugotowane” odejmuje składniki z lodówki.
 - **Wspólna lista zakupów**: dopisywanie, odhaczanie, „Przenieś kupione do lodówki”, synchronizacja na żywo między telefonami (po podłączeniu Supabase).
@@ -43,7 +44,7 @@ Adres i publiczny klucz Supabase są w `.env.production`, więc w Cloudflare nie
 
 ## Gemini (propozycje i przepisy z AI)
 
-Serwer `worker/index.ts` (ten sam Worker co aplikacja) obsługuje `/api/suggest` i woła Gemini. Klucz nigdy nie trafia do przeglądarki.
+Serwer `worker/index.ts` (ten sam Worker co aplikacja) obsługuje `/api/suggest`, `/api/import`, `/api/profile` i `/api/spices` (przyprawy do zapisanego przepisu) i woła Gemini. Klucz nigdy nie trafia do przeglądarki.
 
 1. [Google AI Studio](https://aistudio.google.com/apikey) → Create API key (darmowy plan).
 2. Cloudflare → Workers & Pages → `food-organizer` → Settings → Variables and secrets → Add → typ **Secret**, nazwa `GEMINI_API_KEY`, wartość: klucz.
@@ -66,6 +67,7 @@ Istniejąca baza Supabase wymaga jednorazowego uruchomienia `supabase/historia-d
 
 - `src/data/ingredients.ts`: słownik składników z orientacyjnymi cenami opakowań.
 - `src/data/recipes.ts`, `src/data/recipes-more.ts`: przepisy startowe.
+- `src/data/spices.ts`, `src/lib/spices.ts`: przyprawy, waga łyżeczki, wyświetlanie ilości.
 - `src/lib/recommend.ts`: historia dań, nauka gustu, różnorodność.
 - `src/lib/matching.ts`: dopasowanie przepisów do lodówki, koszt, zużycie.
 - `src/lib/parse.ts`: rozbiór przepisu wklejonego z notatek.

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { IngredientList } from '../components/IngredientList';
 import { IconBack } from '../components/icons';
 import { toRecipe, type SuggestRequest } from '../lib/ai';
 import { useAi } from '../lib/aiClient';
 import { matchRecipe } from '../lib/matching';
 import { MEAL_TYPES, TAGS, type MealType, type Recipe, type Tag } from '../lib/types';
-import { formatQuantity } from '../lib/units';
 import { useData } from '../store/DataContext';
 import { useSettings } from '../store/settings';
 
@@ -127,18 +127,7 @@ export function AiSuggest() {
               </button>
               {isOpen && (
                 <div style={{ paddingBottom: 14 }}>
-                  <ul className="ingredients">
-                    {r.ingredients.map((ri, i) => (
-                      <li key={i}>
-                        <span className={'dot ' + (m.have.includes(ri) ? 'have' : m.missing.some((x) => x.ri === ri) ? 'miss' : '')} />
-                        <span className="nm">
-                          {ri.name}
-                          {ri.optional && <span className="opt"> (opcjonalnie)</span>}
-                        </span>
-                        <span className="q">{ri.amount != null ? formatQuantity(ri.amount, ri.unit) : ri.text ?? ''}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <IngredientList items={r.ingredients} status={(ri) => (m.have.includes(ri) ? 'have' : m.missing.some((x) => x.ri === ri) ? 'miss' : '')} />
                   <ol className="steps" style={{ marginTop: 10 }}>
                     {r.steps.map((s, i) => (
                       <li key={i}>

@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AmountSheet } from '../components/AmountSheet';
+import { IngredientGroups } from '../components/IngredientList';
 import { MacroPanel } from '../components/MacroPanel';
 import { IconBack, IconCart, IconFridge, IconHeart } from '../components/icons';
 import { getIngredient } from '../data/ingredients';
+import { requestSpices } from '../lib/aiClient';
 import { boughtAmount, consumeFromFridge, isRequired, matchRecipe, type Consumption } from '../lib/matching';
 import type { RecipeIngredient } from '../lib/types';
 import { MEAL_TYPES, TAGS } from '../lib/types';
 import { recipeNutrition } from '../lib/nutrition';
+import { amountText, isSpice, mergeSpices, needsSpices } from '../lib/spices';
 import { formatQuantity } from '../lib/units';
 import { itemName, useData } from '../store/DataContext';
 import { useSettings } from '../store/settings';
@@ -23,6 +26,8 @@ export function RecipeDetail() {
   const [plan, setPlan] = useState<Consumption | null>(null);
   const [usedUp, setUsedUp] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState<{ ri: RecipeIngredient; to: 'fridge' | 'list' } | null>(null);
+
+  const [seasoning, setSeasoning] = useState(false);
 
   useEffect(() => {
     if (!flash) return;
@@ -78,6 +83,20 @@ export function RecipeDetail() {
     setFlash(`Dodano do listy zakupów: ${match.missing.length}`);
   };
 
+  const addSpices = async () => {
+    setSeasoning(true);
+    try {
+      const next = mergeSpices(recipe, await requestSpices(recipe));
+      if (next === recipe) return setFlash('Gemini nie znalazł przypraw do tego dania.');
+      await data.saveRecipe(next);
+      setFlash('Dodano przyprawy do przepisu.');
+    } catch (e) {
+      setFlash((e as Error).message);
+    } finally {
+      setSeasoning(false);
+    }
+  };
+
   const startCooked = () => {
     setPlan(consumeFromFridge(recipe, data.fridge, servings));
     setUsedUp(new Set());
@@ -127,19 +146,19 @@ export function RecipeDetail() {
       </div>
       <MacroPanel n={recipeNutrition(recipe, servings)} servings={servings} />
 
-      <ul className="ingredients">
-        {recipe.ingredients.map((ri, i) => {
-          const status = haveSet.has(ri) ? 'have' : missingSet.has(ri) ? 'miss' : '';
-          const amount = ri.amount != null ? formatQuantity(ri.amount * scale, ri.unit) : ri.text ?? '';
+      <IngredientGroups
+        items={recipe.ingredients}
+        row={(ri, i) => {
+          const status = haveSet.has(ri) || (isSpice(ri) && inFridge(ri)) ? 'have' : missingSet.has(ri) ? 'miss' : '';
           return (
             <li key={i}>
               <span className={'dot ' + status} title={status === 'have' ? 'Masz' : status === 'miss' ? 'Brakuje' : undefined} />
               <span className="nm">
                 {ri.name}
-                {ri.optional && <span className="opt"> (opcjonalnie)</span>}
-                {!isRequired(ri) && !ri.optional && getIngredient(ri.ing)?.staple && <span className="opt"> (z zapasów)</span>}
+                {ri.optional && !isSpice(ri) && <span className="opt"> (opcjonalnie)</span>}
+                {!isRequired(ri) && !ri.optional && !isSpice(ri) && getIngredient(ri.ing)?.staple && <span className="opt"> (z zapasów)</span>}
               </span>
-              <span className="q">{amount}</span>
+              <span className="q">{amountText(ri, scale)}</span>
               <span className="ing-actions">
                 <button
                   className={'mini' + (inFridge(ri) ? ' on' : '')}
@@ -193,8 +212,13 @@ export function RecipeDetail() {
               )}
             </li>
           );
-        })}
-      </ul>
+        }}
+      />
+      {needsSpices(recipe) && (
+        <button className="btn ghost" style={{ marginLeft: -10 }} disabled={seasoning} onClick={addSpices}>
+          {seasoning ? 'Dobieram przyprawy, to trwa do minuty…' : 'Dobierz przyprawy (Gemini)'}
+        </button>
+      )}
 
       {flash && <div className="notice toast" role="status">{flash}</div>}
 

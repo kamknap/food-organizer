@@ -46,6 +46,14 @@ export interface ImportResult {
   model: string;
 }
 
+/** Zapytanie do /api/spices: zapisany przepis, w którym brakuje przypraw lub ich ilości. */
+export interface SpicesRequest {
+  title: string;
+  servings: number;
+  ingredients: string[];
+  steps: string[];
+}
+
 export interface AiRecipe {
   title: string;
   meal_types: MealType[];
@@ -57,7 +65,21 @@ export interface AiRecipe {
 
 /** Zamienia odpowiedź modelu na przepis aplikacji, odrzucając nieznane id i jednostki. */
 export function toRecipe(a: AiRecipe, servings: number): Recipe {
-  const ingredients: RecipeIngredient[] = a.ingredients.map((x) => {
+  return {
+    id: 'ai-' + Math.random().toString(36).slice(2),
+    title: a.title,
+    meal_types: a.meal_types,
+    tags: a.tags,
+    servings,
+    time_min: a.time_min || undefined,
+    ingredients: toIngredients(a.ingredients),
+    steps: a.steps,
+    source: 'ai',
+  };
+}
+
+export function toIngredients(list: AiRecipe['ingredients']): RecipeIngredient[] {
+  return list.map((x) => {
     const ing = getIngredient(x.ing) ? x.ing : undefined;
     const unit = UNITS.includes(x.unit as Unit) ? (x.unit as Unit) : undefined;
     const amount = typeof x.amount === 'number' && x.amount > 0 && unit ? x.amount : undefined;
@@ -69,15 +91,4 @@ export function toRecipe(a: AiRecipe, servings: number): Recipe {
       ...(x.optional ? { optional: true } : {}),
     };
   });
-  return {
-    id: 'ai-' + Math.random().toString(36).slice(2),
-    title: a.title,
-    meal_types: a.meal_types,
-    tags: a.tags,
-    servings,
-    time_min: a.time_min || undefined,
-    ingredients,
-    steps: a.steps,
-    source: 'ai',
-  };
 }

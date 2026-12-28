@@ -25,6 +25,7 @@ import {
 import { learn } from '../lib/recommend';
 import { recipeNutrition, sumMacros, type Macros } from '../lib/nutrition';
 import { householdAvoid, householdPrefer } from '../lib/profile';
+import { isSpice } from '../lib/spices';
 import { MEAL_TYPES, type MealType, type PlanItem, type Recipe } from '../lib/types';
 import { formatQuantity } from '../lib/units';
 import { newId } from '../store/backend';
@@ -500,7 +501,7 @@ function SwipeCard({
   const start = useRef<number | null>(null);
   const r = c.recipe;
   const fav = data.favorites.has(r.id);
-  const required = r.ingredients.filter((i) => !i.optional);
+  const required = r.ingredients.filter((i) => !i.optional && !isSpice(i));
 
   const down = (e: ReactPointerEvent) => {
     if ((e.target as HTMLElement).closest('button, a')) return;

@@ -1,5 +1,6 @@
 import { useRef, useState, type ClipboardEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { IngredientList } from '../components/IngredientList';
 import { MacroPanel } from '../components/MacroPanel';
 import { IconBack, IconX } from '../components/icons';
 import { toRecipe } from '../lib/ai';
@@ -7,7 +8,6 @@ import { importRecipe } from '../lib/aiClient';
 import { shrinkImage } from '../lib/images';
 import { recipeNutrition } from '../lib/nutrition';
 import type { Recipe } from '../lib/types';
-import { formatQuantity } from '../lib/units';
 import { useData } from '../store/DataContext';
 
 const MAX_IMAGES = 4;
@@ -84,18 +84,7 @@ export function ImportRecipe() {
             .join(', ')}
         </p>
         <MacroPanel n={recipeNutrition(recipe)} servings={recipe.servings} />
-        <ul className="ingredients">
-          {recipe.ingredients.map((ri, i) => (
-            <li key={i}>
-              <span className="dot" />
-              <span className="nm">
-                {ri.name}
-                {ri.optional && <span className="opt"> (opcjonalnie)</span>}
-              </span>
-              <span className="q">{ri.amount != null ? formatQuantity(ri.amount, ri.unit) : ri.text ?? ''}</span>
-            </li>
-          ))}
-        </ul>
+        <IngredientList items={recipe.ingredients} />
         <h2>Przygotowanie</h2>
         <ol className="steps">
           {recipe.steps.map((s, i) => (
