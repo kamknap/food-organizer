@@ -88,6 +88,12 @@ const profileBlock = (q: SuggestRequest, forDish = false) =>
       : `\nProfil smaku domowników (z wywiadu jedzeniowego):\n${q.profile}\n- Mniej więcej połowa propozycji ma pasować do tego profilu, reszta ma być uniwersalna i różnorodna, żeby odkrywać nowe dania.\n- Alergii i tego, czego ktoś nie je, przestrzegaj zawsze.\n`
     : '';
 
+/** Historia wyborów: żeby Gemini nie podsuwał w kółko tego samego. */
+const historyBlock = (q: SuggestRequest) =>
+  q.history
+    ? `\nHistoria domowników:\n${q.history.slice(0, 3000)}\n- Nie proponuj dań z tej historii ani ich bliskich odmian. Wybrane pokazują, co lubią, odrzucone, czego raczej unikać.\n- Postaw na inne główne składniki i kuchnie niż w ostatnio wybranych.\n`
+    : '';
+
 function dishPrompt(q: SuggestRequest): string {
   return `Napisz po polsku jeden sprawdzony, klasyczny przepis na: „${q.dish}”, dla ${q.servings} os.
 Zwróć dokładnie 1 przepis w tablicy "recipes". Jeśli nazwa jest ogólna, wybierz najpopularniejszą domową wersję. Pole meal_types ustaw zgodnie z tym, kiedy zwykle się to je.
@@ -101,7 +107,7 @@ function browsePrompt(q: SuggestRequest): string {
   const tags = (q.tags ?? []).map((t) => TAGS.find((x) => x.id === t)?.label).filter(Boolean).join(', ');
   return `Zaproponuj 3 różne, sprawdzone domowe przepisy po polsku na: ${meal}${tags ? ` (wymagania: ${tags})` : ''}, dla ${q.servings} os.
 Mają być popularne i z łatwo dostępnych składników z polskiego sklepu, różne od siebie (inne główne składniki i kuchnie).
-${q.note ? `Dodatkowa prośba: ${q.note}\n` : ''}${profileBlock(q)}${q.exclude?.length ? `- Nie proponuj dań, które już mamy: ${q.exclude.join(', ')}.\n` : ''}${STYLE}
+${q.note ? `Dodatkowa prośba: ${q.note}\n` : ''}${profileBlock(q)}${historyBlock(q)}${q.exclude?.length ? `- Nie proponuj dań, które już mamy: ${q.exclude.join(', ')}.\n` : ''}${STYLE}
 
 Słownik składników (id=nazwa): ${DICTIONARY}`;
 }
@@ -116,7 +122,7 @@ function prompt(q: SuggestRequest): string {
   const tags = (q.tags ?? []).map((t) => TAGS.find((x) => x.id === t)?.label).filter(Boolean).join(', ');
   return `Jesteś kucharzem, który pomaga zużyć to, co jest w domu, i oszczędzać pieniądze.
 Zaproponuj 3 różne przepisy po polsku na: ${meal}${tags ? ` (wymagania: ${tags})` : ''}, dla ${q.servings} os.
-${q.note ? `Dodatkowa prośba: ${q.note}\n` : ''}${profileBlock(q)}
+${q.note ? `Dodatkowa prośba: ${q.note}\n` : ''}${profileBlock(q)}${historyBlock(q)}
 W lodówce jest:
 ${fridge || '(pusto)'}
 

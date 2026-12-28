@@ -7,7 +7,8 @@ import { toRecipe } from '../lib/ai';
 import { useAi } from '../lib/aiClient';
 import { matchRecipe, type RecipeMatch } from '../lib/matching';
 import { recipeNutrition } from '../lib/nutrition';
-import { filtersForAi, matchesFilter, PLAN_FILTERS, usesAny, type PlanFilter } from '../lib/planner';
+import { filtersForAi, isoDay, matchesFilter, PLAN_FILTERS, usesAny, type PlanFilter } from '../lib/planner';
+import { hash, learn } from '../lib/recommend';
 import { householdAvoid, householdPrefer } from '../lib/profile';
 import { MEAL_TYPES, type MealType, type Recipe } from '../lib/types';
 import { useData } from '../store/DataContext';
@@ -33,11 +34,6 @@ const load = (): FindState => {
   }
 };
 
-const hash = (s: string) => {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return ((h >>> 0) % 1000) / 1000;
-};
 const zl = (n: number) => `ok. ${Math.round(n)} zł`;
 
 /**
@@ -70,6 +66,9 @@ export function FindRecipe() {
 
   const avoid = useMemo(() => householdAvoid(data.profiles), [data.profiles]);
   const prefer = useMemo(() => householdPrefer(data.profiles), [data.profiles]);
+  const learned = useMemo(() => learn(data.history, isoDay(new Date())), [data.history]);
+  // Co druga karta bez patrzenia na gust, żeby odkrywać nowe dania.
+  const explore = st.rejected.length % 2 === 1;
   const isAi = (r: Recipe) => st.aiPool.some((x) => x.id === r.id);
 
   const candidates = useMemo(() => {
@@ -90,8 +89,8 @@ export function FindRecipe() {
         const liked = r.ingredients.filter((i) => i.ing && prefer.has(i.ing)).length;
         const score =
           (total ? (m.have.length / total) * 3 : 0) +
-          (data.favorites.has(r.id) ? 1 : 0) +
-          Math.min(liked, 3) * 0.3 +
+          (explore ? 0 : (data.favorites.has(r.id) ? 1 : 0) + Math.min(liked, 3) * 0.3 + learned.taste(r) * 2.5) +
+          learned.recency(r.id) +
           (isAi(r) ? 0.5 : 0) +
           // Spora losowość: za każdym wejściem inna kolejność, żeby odkrywać nowe dania.
           hash(r.id + st.seed) * 2.5;
@@ -105,9 +104,12 @@ export function FindRecipe() {
       })
       .sort((a, b) => b.score - a.score)
       .map((x) => x.m);
-  }, [data.recipes, data.fridge, data.favorites, st, meal, filters, avoid, prefer, settings.people, buyMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data.recipes, data.fridge, data.favorites, st, meal, filters, avoid, prefer, settings.people, buyMode, learned, explore]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const top: RecipeMatch | undefined = candidates[0];
+  // Karta nie zmienia się pod palcem, gdy dojdą nowe pomysły Gemini.
+  const shown = useRef<string | null>(null);
+  const top: RecipeMatch | undefined = candidates.find((c) => c.recipe.id === shown.current) ?? candidates[0];
+  shown.current = top?.recipe.id ?? null;
 
   const askGemini = async () => {
     setAiBusy(true);
@@ -129,6 +131,7 @@ export function FindRecipe() {
         .map((a) => toRecipe(a, settings.people))
         .map((r) => ({ ...r, meal_types: meal && !r.meal_types.includes(meal) ? [...r.meal_types, meal] : r.meal_types, tags: [...new Set([...r.tags, ...tags])] }));
       if (!add.length) throw new Error('Gemini nie znalazł nic nowego. Spróbuj z innymi filtrami.');
+      shown.current = add[0].id;
       update({ aiPool: [...st.aiPool, ...add] });
     } catch (e) {
       setAiError((e as Error).message);
@@ -146,12 +149,14 @@ export function FindRecipe() {
     }
   }, [top, filterKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const reject = (r: Recipe) =>
+  const reject = (r: Recipe) => {
+    void data.recordHistory([{ recipe: r, action: 'rejected' }]);
     update({
       rejected: [...st.rejected, r.id],
       rejectedTitles: isAi(r) ? [...st.rejectedTitles, r.title] : st.rejectedTitles,
       aiPool: st.aiPool.filter((x) => x.id !== r.id),
     });
+  };
 
   const like = async (r: Recipe) => {
     setOpening(true);
@@ -161,6 +166,7 @@ export function FindRecipe() {
         id = await data.saveRecipe({ ...r, id: '' });
         update({ aiPool: st.aiPool.filter((x) => x.id !== r.id) });
       }
+      await data.recordHistory([{ recipe: { ...r, id }, action: 'taken' }]);
       nav(`/przepisy/${id}`);
     } finally {
       setOpening(false);
@@ -208,7 +214,10 @@ export function FindRecipe() {
           {aiBusy ? 'Gemini myśli…' : 'Nowe pomysły od Gemini'}
         </button>
         {st.rejected.length > 0 && (
-          <button className="btn ghost" onClick={() => update({ rejected: [], rejectedTitles: [], seed: fresh().seed })}>
+          <button className="btn ghost" onClick={() => {
+              shown.current = null;
+              update({ rejected: [], rejectedTitles: [], seed: fresh().seed });
+            }}>
             Zacznij od nowa
           </button>
         )}

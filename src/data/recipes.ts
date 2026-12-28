@@ -1,4 +1,5 @@
 import type { Recipe, RecipeIngredient, Unit } from '../lib/types';
+import { MORE_RECIPES } from './recipes-more';
 
 const i = (
   ing: string | null,
@@ -586,4 +587,5 @@ export const SEED_RECIPES: Recipe[] = [
     ],
     steps: ['Skyr przełożyć do miski.', 'Dodać pokrojone owoce, płatki i masło orzechowe.'],
   },
+  ...MORE_RECIPES,
 ];

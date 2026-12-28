@@ -261,7 +261,13 @@ export function RecipeDetail() {
             </ul>
           )}
           <div className="actions">
-            <button className="btn" onClick={applyCooked}>
+            <button
+              className="btn"
+              onClick={() => {
+                void data.recordHistory([{ recipe, action: 'cooked' }]);
+                void applyCooked();
+              }}
+            >
               Zapisz zmiany
             </button>
             <button className="btn ghost" onClick={() => setPlan(null)}>

@@ -148,6 +148,21 @@ export interface FoodProfile {
   created_at: string;
 }
 
+/** Co domownicy zrobili z daniem: na tym uczą się podpowiedzi i stąd wiadomo, co było niedawno. */
+export interface HistoryItem {
+  /** Dla dań z planu to samo id co w planie, żeby usunięcie z planu cofało wpis. */
+  id: string;
+  recipe_id: string;
+  title: string;
+  /** Składniki z chwili zapisu: odrzucone pomysły Gemini nie trafiają do bazy przepisów. */
+  ingredients: string[];
+  action: 'taken' | 'cooked' | 'rejected';
+  /** Dzień posiłku (RRRR-MM-DD). */
+  day: string;
+  author: string;
+  created_at: string;
+}
+
 export interface Tables {
   fridge_items: FridgeItem;
   shopping_items: ShoppingItem;
@@ -155,6 +170,7 @@ export interface Tables {
   recipes: CustomRecipeRow;
   meal_plan: PlanItem;
   food_profiles: FoodProfile;
+  meal_history: HistoryItem;
 }
 
 export type TableName = keyof Tables;

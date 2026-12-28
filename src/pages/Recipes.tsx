@@ -4,7 +4,9 @@ import { Coverage } from '../components/Coverage';
 import { IconHeart } from '../components/icons';
 import { normalize } from '../data/ingredients';
 import { matchRecipe, suggest, type RecipeMatch } from '../lib/matching';
-import { MEAL_TYPES, TAGS, type MealType, type Tag } from '../lib/types';
+import { isoDay } from '../lib/planner';
+import { hash, learn } from '../lib/recommend';
+import { MEAL_TYPES, TAGS, type MealType, type Recipe, type Tag } from '../lib/types';
 import { useData } from '../store/DataContext';
 import { useSettings } from '../store/settings';
 import { useAi } from '../lib/aiClient';
@@ -37,7 +39,7 @@ function RecipeRow({ m, showMissing }: { m: RecipeMatch; showMissing?: boolean }
 }
 
 export function Recipes() {
-  const { recipes, fridge, favorites, saveRecipe } = useData();
+  const { recipes, fridge, favorites, history, saveRecipe } = useData();
   const navigate = useNavigate();
   const ai = useAi();
   const [genBusy, setGenBusy] = useState(false);
@@ -84,7 +86,13 @@ export function Recipes() {
     );
   }, [recipes, meal, tags, q]);
 
-  const { ready, buyFew } = useMemo(() => suggest(filtered, fridge, settings.people), [filtered, fridge, settings.people]);
+  // Kolejność zmienia się codziennie, a niedawne dania schodzą niżej (nic nie znika z listy).
+  const today = isoDay(new Date());
+  const { ready, buyFew } = useMemo(() => {
+    const learned = learn(history, today);
+    const bonus = (r: Recipe) => hash(r.id + today) * 1.5 + learned.taste(r) * 0.75 + learned.recency(r.id) * 0.75;
+    return suggest(filtered, fridge, settings.people, undefined, bonus);
+  }, [filtered, fridge, settings.people, history, today]);
   const all = useMemo(
     () => filtered.map((r) => matchRecipe(r, fridge, settings.people)).sort((a, b) => a.recipe.title.localeCompare(b.recipe.title, 'pl')),
     [filtered, fridge, settings.people],
