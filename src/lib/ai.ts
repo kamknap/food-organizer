@@ -16,6 +16,8 @@ export interface SuggestRequest {
   browse?: boolean;
   /** Profil smaku domowników z wywiadu jedzeniowego. */
   profile?: string;
+  /** Ostatnio wybrane i odrzucone dania. */
+  history?: string;
 }
 
 /** Zapytanie do /api/profile: odpowiedzi z wywiadu jedzeniowego. */

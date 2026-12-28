@@ -11,10 +11,10 @@ export interface Backend {
   subscribe(table: TableName, onChange: () => void): () => void;
 }
 
-export const TABLES: TableName[] = ['fridge_items', 'shopping_items', 'favorites', 'recipes', 'meal_plan', 'food_profiles'];
+export const TABLES: TableName[] = ['fridge_items', 'shopping_items', 'favorites', 'recipes', 'meal_plan', 'food_profiles', 'meal_history'];
 
 /** Tabele dodane później: dopóki nie ma ich w Supabase, dane zostają na urządzeniu. */
-export const OPTIONAL_TABLES: TableName[] = ['meal_plan', 'food_profiles'];
+export const OPTIONAL_TABLES: TableName[] = ['meal_plan', 'food_profiles', 'meal_history'];
 
 export const newId = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto

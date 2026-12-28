@@ -70,10 +70,13 @@ export const AVOID_OPTIONS: Record<string, () => string[]> = {
   'Ostre papryczki': () => byPattern(/chili|jalapeno|sriracha|cayenne|harissa|ostra papryczka/),
 };
 
+/** W słowniku leżą przy mięsie, ale są roślinne. */
+const PLANT = new Set(['tofu', 'tempeh']);
+
 const STYLE_AVOID: Record<string, () => string[]> = {
-  Pescetariańsko: () => byCategory('mieso', FISH),
-  Wegetariańsko: () => byCategory('mieso'),
-  Wegańsko: () => [...byCategory('mieso'), ...byCategory('nabial', /bez laktozy|roslinn/), ...byPattern(/^miod/)],
+  Pescetariańsko: () => byCategory('mieso', FISH).filter((id) => !PLANT.has(id)),
+  Wegetariańsko: () => byCategory('mieso').filter((id) => !PLANT.has(id)),
+  Wegańsko: () => [...byCategory('mieso').filter((id) => !PLANT.has(id)), ...byCategory('nabial', /bez laktozy|roslinn/), ...byPattern(/^miod/)],
 };
 
 /** Składniki, których dana osoba nie je, wprost z odpowiedzi (bez czekania na Gemini). */

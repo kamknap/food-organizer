@@ -15,11 +15,11 @@ export function supabaseBackend(client: SupabaseClient, householdId: string): Ba
   return {
     kind: 'supabase',
     async list(t) {
-      const { data, error } = await client
-        .from(t)
-        .select('*')
-        .eq('household_id', householdId)
-        .order('created_at', { ascending: true });
+      const rows = client.from(t).select('*').eq('household_id', householdId);
+      // Historia rośnie bez końca, a liczą się ostatnie miesiące.
+      const { data, error } = await (t === 'meal_history'
+        ? rows.order('created_at', { ascending: false }).limit(600)
+        : rows.order('created_at', { ascending: true }));
       check(error);
       return (data ?? []) as never;
     },

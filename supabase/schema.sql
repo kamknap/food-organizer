@@ -85,11 +85,24 @@ create table if not exists public.food_profiles (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.meal_history (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  recipe_id text not null,
+  title text not null,
+  ingredients text[] not null default '{}',
+  action text not null check (action in ('taken', 'cooked', 'rejected')),
+  day date not null,
+  author text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists meal_history_recent on public.meal_history (household_id, created_at desc);
+
 -- Nowe projekty Supabase nie nadają już automatycznie uprawnień do tabel;
 -- dostęp do wierszy i tak ograniczają zasady RLS poniżej.
 grant usage on schema public to authenticated;
 grant select on public.households, public.household_members to authenticated;
-grant select, insert, update, delete on public.fridge_items, public.shopping_items, public.favorites, public.recipes, public.meal_plan, public.food_profiles to authenticated;
+grant select, insert, update, delete on public.fridge_items, public.shopping_items, public.favorites, public.recipes, public.meal_plan, public.food_profiles, public.meal_history to authenticated;
 
 -- Czy zalogowany użytkownik należy do gospodarstwa.
 create or replace function public.is_member(hid uuid)
@@ -105,6 +118,7 @@ alter table public.favorites enable row level security;
 alter table public.recipes enable row level security;
 alter table public.meal_plan enable row level security;
 alter table public.food_profiles enable row level security;
+alter table public.meal_history enable row level security;
 
 drop policy if exists "members read household" on public.households;
 create policy "members read household" on public.households
@@ -117,7 +131,7 @@ create policy "members read members" on public.household_members
 do $$
 declare t text;
 begin
-  foreach t in array array['fridge_items', 'shopping_items', 'favorites', 'recipes', 'meal_plan', 'food_profiles'] loop
+  foreach t in array array['fridge_items', 'shopping_items', 'favorites', 'recipes', 'meal_plan', 'food_profiles', 'meal_history'] loop
     execute format('drop policy if exists "members all" on public.%I', t);
     execute format(
       'create policy "members all" on public.%I for all using (public.is_member(household_id)) with check (public.is_member(household_id))',
@@ -158,7 +172,7 @@ grant execute on function public.join_household(text, text) to authenticated;
 do $$
 declare t text;
 begin
-  foreach t in array array['fridge_items', 'shopping_items', 'favorites', 'recipes', 'meal_plan', 'food_profiles'] loop
+  foreach t in array array['fridge_items', 'shopping_items', 'favorites', 'recipes', 'meal_plan', 'food_profiles', 'meal_history'] loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);
     exception when duplicate_object then null;

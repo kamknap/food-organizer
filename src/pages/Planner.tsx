@@ -22,6 +22,7 @@ import {
   type PlanFilter,
   type Slot,
 } from '../lib/planner';
+import { learn } from '../lib/recommend';
 import { recipeNutrition, sumMacros, type Macros } from '../lib/nutrition';
 import { householdAvoid, householdPrefer } from '../lib/profile';
 import { MEAL_TYPES, type MealType, type PlanItem, type Recipe } from '../lib/types';
@@ -46,6 +47,8 @@ interface PlannerState {
   skipped: string[];
   /** Propozycje Gemini, które jeszcze nie trafiły do bazy (zapisujemy dopiero wybrane). */
   aiPool: Recipe[];
+  /** Inne przy każdym nowym planie, żeby kolejność propozycji też była inna. */
+  seed?: string;
 }
 
 const load = (): PlannerState | null => {
@@ -105,8 +108,17 @@ export function Planner() {
         people={settings.people}
         existing={data.plan}
         onStart={async (opts, replace) => {
-          if (replace && data.plan.length) await data.removePlanItems(data.plan.map((p) => p.id));
-          const next: PlannerState = { ...opts, mode: 'swipe', rejected: [], skipped: [], aiPool: st?.aiPool ?? [] };
+          if (replace && data.plan.length) {
+            // Plany sprzed wprowadzenia historii nie mają w niej wpisów: dopisujemy je, zanim znikną.
+            const known = new Set(data.history.map((h) => h.id));
+            const missing = data.plan.flatMap((p) => {
+              const recipe = p.leftover_of || known.has(p.id) ? undefined : data.recipes.find((r) => r.id === p.recipe_id);
+              return recipe ? [{ id: p.id, recipe, action: 'taken' as const, day: p.day }] : [];
+            });
+            await data.recordHistory(missing);
+            await data.removePlanItems(data.plan.map((p) => p.id));
+          }
+          const next: PlannerState = { ...opts, mode: 'swipe', rejected: [], skipped: [], aiPool: st?.aiPool ?? [], seed: newId() };
           localStorage.setItem(KEY, JSON.stringify(next));
           setSt(next);
         }}
@@ -321,6 +333,10 @@ function SlotDeck({
     return [...data.recipes, ...st.aiPool.filter((r) => !ids.has(r.id))];
   }, [data.recipes, st.aiPool]);
 
+  const learned = useMemo(() => learn(data.history, isoDay(new Date())), [data.history]);
+  // Co drugie danie dobieramy uniwersalnie, bez patrzenia na gust: ok. połowa planu.
+  const explore = data.plan.filter((p) => !p.leftover_of).length % 2 === 1;
+
   const candidates = useMemo(
     () =>
       rankCandidates(pool, {
@@ -331,16 +347,21 @@ function SlotDeck({
         servings,
         exclude: new Set([...st.rejected, ...used]),
         planned: cookedRecipes,
-        seed: slotKey(slot),
+        seed: slotKey(slot) + (st.seed ?? ''),
         avoid,
         prefer,
+        learned,
+        explore,
       }),
-    [pool, slot, st.tags, st.rejected, fridgeLeft, data.favorites, servings, used, cookedRecipes, avoid, prefer],
+    [pool, slot, st.tags, st.rejected, fridgeLeft, data.favorites, servings, used, cookedRecipes, avoid, prefer, learned, explore, st.seed],
   );
-  const top: Candidate | undefined = candidates[0];
+  // Karta zostaje na wierzchu, dopóki ktoś jej nie przesunie, nawet gdy dojdą nowe propozycje.
+  const shown = useRef<string | null>(null);
+  const top: Candidate | undefined = candidates.find((c) => c.recipe.id === shown.current) ?? candidates[0];
+  shown.current = top?.recipe.id ?? null;
   const isAi = (r: Recipe) => st.aiPool.some((x) => x.id === r.id);
 
-  const askGemini = async () => {
+  const askGemini = async (background = false) => {
     setAiBusy(true);
     setAiError(null);
     try {
@@ -350,24 +371,28 @@ function SlotDeck({
         tags: filtersForAi(st.tags).tags,
         servings: st.people,
         note: `Propozycje do planu posiłków na kilka dni: proste domowe dania z łatwo dostępnych składników. Lodówka to podpowiedź, nie warunek.${filtersForAi(st.tags).note ? ` Wymagania: ${filtersForAi(st.tags).note}.` : ''}`,
-        exclude: pool.map((r) => r.title).slice(0, 40),
+        exclude: pool.filter((r) => r.meal_types.includes(slot.meal)).map((r) => r.title).slice(0, 60),
       });
       const fresh = list.map((a) => toRecipe(a, st.people)).map((r) => ({ ...r, meal_types: r.meal_types.includes(slot.meal) ? r.meal_types : [...r.meal_types, slot.meal], tags: [...new Set([...r.tags, ...filtersForAi(st.tags).tags])] }));
+      // Kto sam poprosił o pomysły, od razu widzi pierwszy z nich.
+      if (!background && fresh.length) shown.current = fresh[0].id;
       update({ aiPool: [...st.aiPool, ...fresh] });
     } catch (e) {
-      setAiError((e as Error).message);
+      if (!background) setAiError((e as Error).message);
     } finally {
       setAiBusy(false);
     }
   };
 
-  // Gdy w bazie zabraknie dań na ten posiłek, od razu prosimy Gemini (raz na posiłek).
+  // Gdy w bazie zabraknie dań na ten posiłek albo zostały same niedawne,
+  // od razu prosimy Gemini (raz na posiłek).
+  const stale = !candidates.some((c) => !learned.eatenWithin(c.recipe.id, 14));
   useEffect(() => {
-    if (!top && !aiBusy && !aiTried.current) {
+    if (stale && !aiBusy && !aiTried.current) {
       aiTried.current = true;
-      void askGemini();
+      void askGemini(!!top);
     }
-  }, [top]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [stale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Przepis z Gemini zapisujemy w bazie dopiero, gdy ktoś go wybierze. */
   const persist = async (r: Recipe): Promise<string> => {
@@ -386,11 +411,15 @@ function SlotDeck({
         { id: mainId, day: slot.day, meal: slot.meal, recipe_id: recipeId, servings, leftover_of: null },
         ...extra.map((s) => ({ id: newId(), day: s.day, meal: s.meal, recipe_id: recipeId, servings: st.people, leftover_of: mainId })),
       ]);
+      await data.recordHistory([{ id: mainId, recipe: { ...c.recipe, id: recipeId }, action: 'taken', day: slot.day }]);
     } finally {
       setBusy(false);
     }
   };
-  const reject = (c: Candidate) => update({ rejected: [...st.rejected, c.recipe.id] });
+  const reject = (c: Candidate) => {
+    update({ rejected: [...st.rejected, c.recipe.id] });
+    void data.recordHistory([{ recipe: c.recipe, action: 'rejected' }]);
+  };
   const like = async (c: Candidate) => {
     const id = await persist(c.recipe);
     await data.toggleFavorite(id);
@@ -435,7 +464,7 @@ function SlotDeck({
       )}
 
       <div className="actions">
-        <button className="btn secondary" disabled={aiBusy} onClick={askGemini}>
+        <button className="btn secondary" disabled={aiBusy} onClick={() => askGemini()}>
           {aiBusy ? 'Gemini myśli…' : 'Pomysły od Gemini'}
         </button>
         <button className="btn ghost" onClick={() => update({ skipped: [...st.skipped, slotKey(slot)] })}>
@@ -577,6 +606,7 @@ function PlanView({ st, update }: { st: PlannerState; update(p: Partial<PlannerS
   const removeItem = (p: PlanItem) => {
     const ids = [p.id, ...data.plan.filter((x) => x.leftover_of === p.id).map((x) => x.id)];
     void data.removePlanItems(ids);
+    void data.removeHistory([p.id]);
   };
 
   return (
@@ -590,6 +620,12 @@ function PlanView({ st, update }: { st: PlannerState; update(p: Partial<PlannerS
       {data.planLocalOnly && (
         <div className="notice">
           Plan zapisuje się na razie tylko na tym telefonie. Żeby widzieć go na obu, trzeba raz uruchomić plik supabase/plan-posilkow.sql w Supabase.
+        </div>
+      )}
+
+      {data.historyLocalOnly && !data.planLocalOnly && (
+        <div className="notice">
+          Podpowiedzi uczą się na razie osobno na każdym telefonie. Żeby uczyły się wspólnie, trzeba raz uruchomić plik supabase/historia-dan.sql w Supabase.
         </div>
       )}
 

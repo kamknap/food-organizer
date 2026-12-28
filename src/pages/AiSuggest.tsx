@@ -10,6 +10,16 @@ import { useData } from '../store/DataContext';
 import { useSettings } from '../store/settings';
 
 const STORE = 'spizarnia:ai-results';
+const SEEN = 'spizarnia:ai-seen';
+
+/** Tytuły pokazane w tej sesji: „Zaproponuj inne” ma dawać naprawdę inne dania. */
+const loadSeen = (): string[] => {
+  try {
+    return JSON.parse(sessionStorage.getItem(SEEN) ?? '[]');
+  } catch {
+    return [];
+  }
+};
 
 const loadSaved = (): Recipe[] => {
   try {
@@ -22,7 +32,7 @@ const loadSaved = (): Recipe[] => {
 /** Propozycje Gemini na podstawie lodówki. */
 export function AiSuggest() {
   const nav = useNavigate();
-  const { fridge, recipes, saveRecipe } = useData();
+  const { fridge, recipes, saveRecipe, recordHistory } = useData();
   const [settings] = useSettings();
   const ai = useAi();
   const [meal, setMeal] = useState<MealType | null>(null);
@@ -48,9 +58,10 @@ export function AiSuggest() {
         tags,
         servings: settings.people,
         note: note.trim() || undefined,
-        exclude: [...results.map((r) => r.title), ...recipes.filter((r) => r.custom).map((r) => r.title)].slice(0, 30),
+        exclude: [...new Set([...loadSeen(), ...recipes.filter((r) => r.custom).map((r) => r.title).reverse()])].slice(0, 60),
       };
       const list = await ai(body);
+      sessionStorage.setItem(SEEN, JSON.stringify([...list.map((a) => a.title), ...loadSeen()].slice(0, 40)));
       keep(list.map((a) => toRecipe(a, settings.people)));
     } catch (e) {
       setError((e as Error).message);
@@ -146,7 +157,10 @@ export function AiSuggest() {
                     >
                       Zapisz w przepisach
                     </button>
-                    <button className="btn ghost" onClick={() => keep(results.filter((x) => x.id !== r.id))}>
+                    <button className="btn ghost" onClick={() => {
+                        void recordHistory([{ recipe: r, action: 'rejected' }]);
+                        keep(results.filter((x) => x.id !== r.id));
+                      }}>
                       Odrzuć
                     </button>
                   </div>

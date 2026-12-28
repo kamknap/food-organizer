@@ -1,6 +1,7 @@
 import { getIngredient } from '../data/ingredients';
 import { consumeFromFridge, convertFor, estimateCost, isRequired, matchRecipe, type RecipeMatch } from './matching';
 import { AVOID_OPTIONS } from './profile';
+import { hash, sameMain, type Learned } from './recommend';
 import { MEAL_TYPES, TAGS, type FridgeItem, type MealType, type PlanItem, type Recipe, type ShoppingItem, type Tag, type Unit } from './types';
 
 export interface Slot {
@@ -88,6 +89,10 @@ export interface CandidateOptions {
   avoid?: Set<string>;
   /** Składniki, które domownicy lubią. */
   prefer?: Set<string>;
+  /** Wnioski z historii: co było niedawno i co domownicy zwykle biorą. */
+  learned?: Learned;
+  /** Propozycja uniwersalna: bez premii za gust i ulubione, żeby odkrywać nowe dania. */
+  explore?: boolean;
 }
 
 export interface Candidate extends RecipeMatch {
@@ -155,18 +160,14 @@ export function filtersForAi(filters: PlanFilter[]): { tags: Tag[]; note: string
   };
 }
 
-const hash = (s: string) => {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return ((h >>> 0) % 1000) / 1000;
-};
-
 /**
  * Propozycje na dany posiłek, od najlepszej: najpierw to, co da się zrobić
  * z lodówki, tanie do dokupienia, ulubione i dzielące składniki z resztą planu.
+ * Dania z ostatnich tygodni i kolejne z tym samym głównym składnikiem spadają.
  */
 export function rankCandidates(recipes: Recipe[], o: CandidateOptions): Candidate[] {
   const plannedIngs = new Set(o.planned.flatMap((r) => r.ingredients.filter(isRequired).map((i) => i.ing!)));
+  const recent = o.planned.slice(-4);
   return recipes
     .filter(
       (r) =>
@@ -185,10 +186,11 @@ export function rankCandidates(recipes: Recipe[], o: CandidateOptions): Candidat
         (total ? (m.have.length / total) * 4 : 0) -
         m.missing.length * 0.3 -
         m.cost / 25 +
-        (favorite ? 2 : 0) +
         Math.min(shared, 3) * 0.6 +
-        Math.min(liked, 3) * 0.4 +
-        hash(r.id + o.seed) * 0.8;
+        (o.explore ? 0 : (favorite ? 2 : 0) + Math.min(liked, 3) * 0.4 + (o.learned?.taste(r) ?? 0) * 3) +
+        (o.learned?.recency(r.id) ?? 0) -
+        sameMain(r, recent) * 0.8 +
+        hash(r.id + o.seed) * 1.5;
       return { ...m, score, favorite, shared };
     })
     .filter(

@@ -145,7 +145,14 @@ const countsTowardLimit = (m: MissingItem) => getIngredient(m.ingredientId)?.cat
  * „Mogę zrobić”: nic nie brakuje. „Dokup”: brakuje 1–3 składników (bez
  * przypraw), a przynajmniej 2 (lub połowę) już masz.
  */
-export function suggest(recipes: Recipe[], fridge: FridgeItem[], servings?: number, maxMissing = 3): Suggestions {
+export function suggest(
+  recipes: Recipe[],
+  fridge: FridgeItem[],
+  servings?: number,
+  maxMissing = 3,
+  /** Premia (lub kara) za urozmaicenie, w skali jednego składnika. */
+  bonus: (r: Recipe) => number = () => 0,
+): Suggestions {
   const ready: RecipeMatch[] = [];
   const buyFew: RecipeMatch[] = [];
   for (const r of recipes) {
@@ -156,8 +163,9 @@ export function suggest(recipes: Recipe[], fridge: FridgeItem[], servings?: numb
     else if (main <= maxMissing && (m.have.length >= 2 || m.have.length * 2 >= total) && m.have.length > 0)
       buyFew.push(m);
   }
-  buyFew.sort((a, b) => a.missing.length - b.missing.length || a.cost - b.cost);
-  ready.sort((a, b) => b.have.length - a.have.length);
+  const extra = new Map([...ready, ...buyFew].map((m) => [m, bonus(m.recipe)]));
+  buyFew.sort((a, b) => a.missing.length - extra.get(a)! - (b.missing.length - extra.get(b)!) || a.cost - b.cost);
+  ready.sort((a, b) => b.have.length + extra.get(b)! - (a.have.length + extra.get(a)!));
   return { ready, buyFew };
 }
 

@@ -1,5 +1,6 @@
 import type { AiRecipe, ImportRequest, ImportResult, ProfileRequest, ProfileResult, SuggestRequest } from './ai';
 import { profileForAi } from './profile';
+import { historyForAi } from './recommend';
 import { useData } from '../store/DataContext';
 import { supabase } from '../store/supabase';
 
@@ -27,11 +28,11 @@ export async function requestAi(body: SuggestRequest): Promise<AiRecipe[]> {
   return data.recipes;
 }
 
-/** requestAi z dołączonym profilem smaku z wywiadu jedzeniowego. */
+/** requestAi z dołączonym profilem smaku z wywiadu i historią dań. */
 export function useAi(): (body: SuggestRequest) => Promise<AiRecipe[]> {
-  const { profiles } = useData();
+  const { profiles, history } = useData();
   const profile = profileForAi(profiles);
-  return (body) => requestAi({ ...body, profile });
+  return (body) => requestAi({ ...body, profile, history: historyForAi(history) });
 }
 
 export const analyzeProfile = (body: ProfileRequest) => post<ProfileResult>('/api/profile', body);

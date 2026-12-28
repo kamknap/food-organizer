@@ -5,7 +5,7 @@ Aplikacja webowa (PWA) do zarządzania jedzeniem: wirtualna lodówka, przepisy d
 ## Co już działa (etap 1)
 
 - **Lodówka**: wyszukiwarka ~130 ogólnych składników (bez polskich znaków też działa), ilości z jednostkami, daty ważności i „zużyj najpierw”.
-- **Przepisy**: 24 przepisy startowe w zwięzłym formacie, filtr posiłku (śniadanie, lunch, obiad, kolacja, na słodko) i tagów (vege, wysokobiałkowe, do 20 min), wyszukiwarka.
+- **Przepisy**: ponad 100 przepisów startowych w zwięzłym formacie, filtr posiłku (śniadanie, lunch, obiad, kolacja, na słodko) i tagów (vege, wysokobiałkowe, do 20 min), wyszukiwarka.
 - Zakładki **Mogę zrobić** i **Dokup** (1–3 brakujące składniki, przyprawy się nie liczą) z szacunkowym kosztem w zł.
 - **Porcje**: przeliczanie ilości na liczbę osób; dopasowanie do lodówki uwzględnia ilości.
 - **Ulubione**, **własne przepisy** (z wklejaniem przepisu z notatek), „Ugotowane” odejmuje składniki z lodówki.
@@ -51,10 +51,22 @@ Serwer `worker/index.ts` (ten sam Worker co aplikacja) obsługuje `/api/suggest`
 
 Z API korzystają tylko zalogowani użytkownicy (serwer sprawdza token w Supabase). W darmowym planie Google może używać zapytań do ulepszania swoich modeli.
 
+## Jak dobierane są dania
+
+Planer, „Znajdź przepis” i listy „Mogę zrobić” / „Dokup” korzystają z historii (`meal_history`): co było wybrane, ugotowane i odrzucone.
+
+- Danie z ostatniego tygodnia spada na koniec kolejki i wraca stopniowo przez kilka tygodni.
+- Aplikacja uczy się, które składniki zwykle wybieracie, a które odrzucacie. Co druga propozycja pomija gust, żeby odkrywać nowe dania.
+- Kolejne dania w planie unikają tego samego głównego składnika.
+- Gemini dostaje historię i nie proponuje dań, które już były.
+
+Istniejąca baza Supabase wymaga jednorazowego uruchomienia `supabase/historia-dan.sql`. Bez tego historia jest osobna na każdym telefonie.
+
 ## Struktura
 
 - `src/data/ingredients.ts`: słownik składników z orientacyjnymi cenami opakowań.
-- `src/data/recipes.ts`: przepisy startowe.
+- `src/data/recipes.ts`, `src/data/recipes-more.ts`: przepisy startowe.
+- `src/lib/recommend.ts`: historia dań, nauka gustu, różnorodność.
 - `src/lib/matching.ts`: dopasowanie przepisów do lodówki, koszt, zużycie.
 - `src/lib/parse.ts`: rozbiór przepisu wklejonego z notatek.
 - `src/store/`: dane lokalne lub Supabase (wspólny interfejs) i synchronizacja.

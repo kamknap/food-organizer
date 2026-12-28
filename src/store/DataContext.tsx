@@ -1,20 +1,30 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SEED_RECIPES } from '../data/recipes';
 import { getIngredient, guessIngredient } from '../data/ingredients';
-import type { CustomRecipeRow, Favorite, FoodProfile, FridgeItem, PlanItem, Recipe, ShoppingItem, TableName, Tables } from '../lib/types';
+import type { CustomRecipeRow, Favorite, FoodProfile, FridgeItem, HistoryItem, PlanItem, Recipe, ShoppingItem, TableName, Tables } from '../lib/types';
 import { convert } from '../lib/units';
 import { convertFor } from '../lib/matching';
 import { OPTIONAL_TABLES, TABLES, newId, type Backend } from './backend';
 import { localBackend } from './local';
+import { tasteIngredients } from '../lib/recommend';
+import { isoDay } from '../lib/planner';
 
 type State = { [K in TableName]: Tables[K][] };
 
-const empty: State = { fridge_items: [], shopping_items: [], favorites: [], recipes: [], meal_plan: [], food_profiles: [] };
+const empty: State = { fridge_items: [], shopping_items: [], favorites: [], recipes: [], meal_plan: [], food_profiles: [], meal_history: [] };
 
 export type NewFridgeItem = Pick<FridgeItem, 'ingredient_id' | 'name' | 'amount' | 'unit'> & {
   expires_on?: string | null;
 };
 export type NewShoppingItem = Pick<ShoppingItem, 'ingredient_id' | 'name' | 'amount' | 'unit'>;
+
+export interface NewHistoryItem {
+  recipe: Recipe;
+  action: HistoryItem['action'];
+  /** Domyślnie dziś. */
+  day?: string;
+  id?: string;
+}
 
 interface DataApi {
   backend: Backend;
@@ -43,6 +53,11 @@ interface DataApi {
   deleteRecipe(id: string): Promise<void>;
   addPlanItems(items: Omit<PlanItem, 'created_at'>[]): Promise<void>;
   removePlanItems(ids: string[]): Promise<void>;
+  /** Wybrane, ugotowane i odrzucone dania: z nich uczą się podpowiedzi. */
+  history: HistoryItem[];
+  historyLocalOnly: boolean;
+  recordHistory(entries: NewHistoryItem[]): Promise<void>;
+  removeHistory(ids: string[]): Promise<void>;
 }
 
 const Ctx = createContext<DataApi | null>(null);
@@ -286,6 +301,31 @@ export function DataProvider({ backend, userName, children }: { backend: Backend
         );
       },
       removePlanItems: removeRows('meal_plan'),
+
+      history: state.meal_history,
+      historyLocalOnly: localOnly.includes('meal_history'),
+      async recordHistory(entries) {
+        if (!entries.length) return;
+        const rows: HistoryItem[] = entries.map((e) => ({
+          id: e.id ?? newId(),
+          recipe_id: e.recipe.id,
+          title: e.recipe.title,
+          ingredients: tasteIngredients(e.recipe),
+          action: e.action,
+          day: e.day ?? isoDay(new Date()),
+          author: userName,
+          created_at: now(),
+        }));
+        await mutate(
+          'meal_history',
+          (r) => [...r, ...rows],
+          () => store('meal_history').insert('meal_history', rows),
+        );
+      },
+      async removeHistory(ids) {
+        const known = ids.filter((id) => stateRef.current.meal_history.some((h) => h.id === id));
+        if (known.length) await removeRows('meal_history')(known);
+      },
     };
   }, [backend, store, userName, loading, error, state, mutate, localOnly]);
 
