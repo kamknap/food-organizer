@@ -1,10 +1,11 @@
 /**
- * Cloudflare Worker: serwuje aplikację (assets) i obsługuje /api/suggest, /api/profile, /api/import (przepis z linku lub zrzutu) i /api/spices (przyprawy do zapisanego przepisu),
+ * Cloudflare Worker: serwuje aplikację (assets) i obsługuje /api/suggest, /api/profile, /api/import (przepis z linku lub zrzutu), /api/spices (przyprawy do zapisanego przepisu) i /api/chat (pytania o otwarty przepis),
  * który prosi Gemini o przepisy z produktów w lodówce. Klucz Gemini jest
  * sekretem Workera (GEMINI_API_KEY), więc nie trafia do przeglądarki.
  */
 import { INGREDIENTS } from '../src/data/ingredients';
 import type { AiRecipe, ImportRequest, ImportResult, ProfileRequest, ProfileResult, SpicesRequest, SuggestRequest } from '../src/lib/ai';
+import { MAX_QUESTION, toTurns, type ChatRequest, type ChatResult } from '../src/lib/chat';
 import { isSpiceId } from '../src/data/spices';
 import { fetchSource, findUrl, type Source } from './sources';
 import { MEAL_TYPES, TAGS, UNITS } from '../src/lib/types';
@@ -153,44 +154,42 @@ Słownik składników (id=nazwa): ${DICTIONARY}`;
 
 type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
 
-async function callGemini(env: Env, model: string, content: string | Part[], schema: object | null, temperature = 0.9): Promise<Response> {
+interface GeminiBody {
+  systemInstruction?: { parts: Part[] };
+  contents: { role: 'user' | 'model'; parts: Part[] }[];
+  generationConfig: Record<string, unknown>;
+}
+
+async function callGemini(env: Env, model: string, body: GeminiBody, timeoutMs: number): Promise<Response> {
   const started = Date.now();
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY! },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: typeof content === 'string' ? [{ text: content }] : content }],
-      generationConfig: {
-        temperature,
-        // Limit długości chroni przed zapętloną, nieskończenie długą odpowiedzią.
-        maxOutputTokens: 8192,
-        responseMimeType: 'application/json',
-        ...(schema ? { responseJsonSchema: schema } : {}),
-      },
-    }),
-    // Pojedyncze wywołanie nie może wisieć: po 60 s przechodzimy do następnej próby lub modelu.
-    signal: AbortSignal.timeout(60_000),
+    body: JSON.stringify(body),
+    // Pojedyncze wywołanie nie może wisieć: po tym czasie przechodzimy do następnej próby lub modelu.
+    signal: AbortSignal.timeout(timeoutMs),
   }).catch((e: Error) => new Response(JSON.stringify({ error: e.message }), { status: e.name === 'TimeoutError' ? 504 : 500 }));
-  console.log(JSON.stringify({ model, status: res.status, ms: Date.now() - started, schema: !!schema }));
+  console.log(JSON.stringify({ model, status: res.status, ms: Date.now() - started }));
   return res;
 }
 
 /**
  * Wysyła prompt do Gemini: model z ustawień, a gdy jest przeciążony lub
- * niedostępny, kolejne darmowe modele. Zwraca sparsowany JSON albo błąd.
+ * niedostępny, kolejne darmowe modele. `body` buduje zapytanie dla modelu;
+ * `plain` to wersja bez dodatkowych ustawień, gdy model ich nie zna (błąd 400).
  */
-async function generate<T>(
+async function withFallback<T>(
   env: Env,
-  text: string | Part[],
-  schema: object,
-  temperature?: number,
+  body: (model: string, plain: boolean) => GeminiBody,
+  parse: (raw: string) => T,
+  timeoutMs = 60_000,
 ): Promise<{ data: T; model: string } | { error: string }> {
   const models = [...new Set([env.GEMINI_MODEL || 'gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'])];
   let last = '';
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      let r = await callGemini(env, model, text, schema, temperature);
-      if (r.status === 400) r = await callGemini(env, model, text, null, temperature);
+      let r = await callGemini(env, model, body(model, false), timeoutMs);
+      if (r.status === 400) r = await callGemini(env, model, body(model, true), timeoutMs);
       if (r.status === 404) {
         last = `Model ${model} niedostępny`;
         break;
@@ -212,7 +211,7 @@ async function generate<T>(
       const raw = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
       console.log(JSON.stringify({ model, chars: raw.length }));
       try {
-        return { data: JSON.parse(raw.replace(/^```json\s*|```$/g, '')) as T, model };
+        return { data: parse(raw), model };
       } catch {
         last = 'Gemini zwrócił nieczytelną odpowiedź. Spróbuj ponownie.';
         break;
@@ -220,6 +219,24 @@ async function generate<T>(
     }
   }
   return { error: last || 'Brak dostępnego modelu Gemini.' };
+}
+
+/** Odpowiedź w JSON według schematu. */
+function generate<T>(env: Env, content: string | Part[], schema: object, temperature = 0.9) {
+  return withFallback<T>(
+    env,
+    (_model, plain) => ({
+      contents: [{ role: 'user', parts: typeof content === 'string' ? [{ text: content }] : content }],
+      generationConfig: {
+        temperature,
+        // Limit długości chroni przed zapętloną, nieskończenie długą odpowiedzią.
+        maxOutputTokens: 8192,
+        responseMimeType: 'application/json',
+        ...(plain ? {} : { responseJsonSchema: schema }),
+      },
+    }),
+    (raw) => JSON.parse(raw.replace(/^```json\s*|```$/g, '')) as T,
+  );
 }
 
 async function suggest(req: Request, env: Env): Promise<Response> {
@@ -349,11 +366,56 @@ Słownik przypraw (id=nazwa): ${SPICE_DICTIONARY}`;
   return json({ spices: (r.data.spices ?? []).filter((s) => isSpiceId(s.ing)) });
 }
 
+async function chat(req: Request, env: Env): Promise<Response> {
+  const q = (await req.json()) as ChatRequest;
+  const messages = (Array.isArray(q.messages) ? q.messages : [])
+    .filter((m) => (m?.role === 'user' || m?.role === 'model') && typeof m.text === 'string' && m.text.trim())
+    .map((m) => ({ role: m.role, text: m.text.slice(0, m.role === 'user' ? MAX_QUESTION : 4000) }));
+  const turns = toTurns(messages);
+  if (!q.recipe || turns[turns.length - 1]?.role !== 'user') return json({ error: 'Brak przepisu albo pytania.' }, 400);
+  const system = `Jesteś doświadczonym kucharzem. Użytkownik ma otwarty poniższy przepis, często właśnie gotuje, i dopytuje o niego.
+- Odpowiadaj po polsku, zwięźle: najpierw konkretna odpowiedź w jednym zdaniu, potem najwyżej kilka krótkich zdań lub punktów. Bez wstępu i bez powtarzania przepisu.
+- Podawaj konkretne ilości, temperatury i czasy dopasowane do tego przepisu i liczby osób. Przy piekarniku podaj tryb: termoobieg albo góra-dół.
+- Gdy zmiana składnika wpływa na inne kroki (czas, kolejność, ilość płynu), napisz, co jeszcze zmienić.
+- Przy mięsie, rybach, jajkach i przechowywaniu trzymaj się zasad bezpieczeństwa żywności.
+- Zamienniki proponuj najpierw z tego, co jest w lodówce. Nie proponuj niczego, na co domownicy mają alergię.
+- Jeśli pytanie nie dotyczy gotowania ani jedzenia, napisz krótko, że pomagasz przy tym przepisie.
+- Formatowanie: zwykły tekst, ewentualnie **pogrubienie** i lista z „- ”. Bez nagłówków i tabel.
+
+Przepis:
+${String(q.recipe).slice(0, 8000)}
+
+W lodówce: ${String(q.fridge || '(pusto)').slice(0, 4000)}
+${q.profile ? `\nDomownicy:\n${String(q.profile).slice(0, 4000)}` : ''}`;
+  const r = await withFallback<string>(
+    env,
+    (model, plain) => ({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: turns.map((m) => ({ role: m.role, parts: [{ text: m.text }] })),
+      generationConfig: {
+        // Limit obejmuje też „myślenie” modelu, dlatego jest większy niż sama odpowiedź.
+        maxOutputTokens: 4096,
+        // Krótkie myślenie, żeby odpowiedź przyszła szybko; modele 2.5 nie znają tego ustawienia.
+        ...(plain || model.startsWith('gemini-2') ? {} : { thinkingConfig: { thinkingLevel: 'low' } }),
+      },
+    }),
+    (raw) => {
+      if (!raw.trim()) throw new Error('pusta odpowiedź');
+      return raw.trim();
+    },
+    25_000,
+  );
+  if ('error' in r) return json({ error: r.error }, 502);
+  const result: ChatResult = { answer: r.data };
+  return json(result);
+}
+
 const ROUTES: Record<string, (req: Request, env: Env) => Promise<Response>> = {
   '/api/suggest': suggest,
   '/api/profile': profile,
   '/api/import': importRecipe,
   '/api/spices': spices,
+  '/api/chat': chat,
 };
 
 export default {

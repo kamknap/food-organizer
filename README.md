@@ -8,6 +8,7 @@ Aplikacja webowa (PWA) do zarządzania jedzeniem: wirtualna lodówka, przepisy d
 - **Przepisy**: ponad 100 przepisów startowych w zwięzłym formacie, filtr posiłku (śniadanie, lunch, obiad, kolacja, na słodko) i tagów (vege, wysokobiałkowe, do 20 min), wyszukiwarka.
 - Zakładki **Mogę zrobić** i **Dokup** (1–3 brakujące składniki) z szacunkowym kosztem w zł.
 - **Przyprawy** w każdym przepisie, do którego pasują: osobna, opcjonalna grupa z ilością w łyżeczkach i gramach. Ich brak nie przenosi dania do „Dokup”.
+- **Zapytaj Gemini** w każdym przepisie: krótka rozmowa o otwartym daniu (zamiana składników, czasy, technika). Gemini zna przepis, liczbę osób i lodówkę.
 - **Porcje**: przeliczanie ilości na liczbę osób; dopasowanie do lodówki uwzględnia ilości.
 - **Ulubione**, **własne przepisy** (z wklejaniem przepisu z notatek), „Ugotowane” odejmuje składniki z lodówki.
 - **Wspólna lista zakupów**: dopisywanie, odhaczanie, „Przenieś kupione do lodówki”, synchronizacja na żywo między telefonami (po podłączeniu Supabase).
@@ -44,7 +45,7 @@ Adres i publiczny klucz Supabase są w `.env.production`, więc w Cloudflare nie
 
 ## Gemini (propozycje i przepisy z AI)
 
-Serwer `worker/index.ts` (ten sam Worker co aplikacja) obsługuje `/api/suggest`, `/api/import`, `/api/profile` i `/api/spices` (przyprawy do zapisanego przepisu) i woła Gemini. Klucz nigdy nie trafia do przeglądarki.
+Serwer `worker/index.ts` (ten sam Worker co aplikacja) obsługuje `/api/suggest`, `/api/import`, `/api/profile`, `/api/spices` (przyprawy do zapisanego przepisu) i `/api/chat` (pytania o otwarty przepis) i woła Gemini. Klucz nigdy nie trafia do przeglądarki.
 
 1. [Google AI Studio](https://aistudio.google.com/apikey) → Create API key (darmowy plan).
 2. Cloudflare → Workers & Pages → `food-organizer` → Settings → Variables and secrets → Add → typ **Secret**, nazwa `GEMINI_API_KEY`, wartość: klucz.
