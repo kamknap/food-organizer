@@ -1,4 +1,5 @@
 import { getIngredient } from '../data/ingredients';
+import { TEASPOON_GRAMS, isSpiceId } from '../data/spices';
 import { convert } from './units';
 import type { FridgeItem, Recipe, RecipeIngredient, ShoppingItem, Unit } from './types';
 
@@ -29,6 +30,7 @@ const SPOON_GRAMS: Record<string, number> = {
   kakao: 7,
   'bulka-tarta': 8,
   'platki-owsiane': 6,
+  ...Object.fromEntries(Object.entries(TEASPOON_GRAMS).map(([id, g]) => [id, g * 3])),
 };
 const SPOONS: Partial<Record<Unit, number>> = { łyżka: 1, łyżeczka: 1 / 3, szczypta: 1 / 30 };
 
@@ -96,8 +98,9 @@ export function estimateCost(ingId: string | undefined, amount?: number, unit?: 
   return Math.max(1, Math.ceil(inIngUnit / pack - 0.001)) * ing.price;
 }
 
+/** Czy brak składnika przeszkadza w ugotowaniu. Przyprawy są zawsze opcjonalne. */
 export function isRequired(ri: RecipeIngredient): boolean {
-  if (ri.optional || !ri.ing) return false;
+  if (ri.optional || !ri.ing || isSpiceId(ri.ing)) return false;
   return !getIngredient(ri.ing)?.staple;
 }
 
@@ -138,7 +141,7 @@ export interface Suggestions {
   buyFew: RecipeMatch[];
 }
 
-/** Przyprawy są tanie i długo leżą: nie wliczają się do limitu braków. */
+/** Oleje, octy i świeże zioła są tanie i długo leżą: nie wliczają się do limitu braków. */
 const countsTowardLimit = (m: MissingItem) => getIngredient(m.ingredientId)?.category !== 'przyprawy';
 
 /**
@@ -191,7 +194,7 @@ export function consumeFromFridge(recipe: Recipe, fridge: FridgeItem[], servings
     if (!items.length) continue;
     if (ri.amount == null || !ri.unit) {
       // „Trochę”, „do smaku”: nie wiemy ile, użytkownik zdecyduje.
-      if (!getIngredient(ri.ing)?.staple) unknown.add(items[0].id);
+      if (!getIngredient(ri.ing)?.staple && !isSpiceId(ri.ing)) unknown.add(items[0].id);
       continue;
     }
     let need = ri.amount * scale;
@@ -200,7 +203,8 @@ export function consumeFromFridge(recipe: Recipe, fridge: FridgeItem[], servings
       const have = left.get(f.id);
       const needInItem = have != null && f.unit ? convertFor(f.ingredient_id, need, ri.unit, f.unit) : null;
       if (have == null || needInItem == null) {
-        unknown.add(f.id);
+        // O słoiczek przyprawy bez podanej ilości nie pytamy po każdym gotowaniu.
+        if (!isSpiceId(f.ingredient_id)) unknown.add(f.id);
         need = 0;
         break;
       }

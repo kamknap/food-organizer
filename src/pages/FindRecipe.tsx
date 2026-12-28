@@ -10,6 +10,7 @@ import { recipeNutrition } from '../lib/nutrition';
 import { filtersForAi, isoDay, matchesFilter, PLAN_FILTERS, usesAny, type PlanFilter } from '../lib/planner';
 import { hash, learn } from '../lib/recommend';
 import { householdAvoid, householdPrefer } from '../lib/profile';
+import { isSpice } from '../lib/spices';
 import { MEAL_TYPES, type MealType, type Recipe } from '../lib/types';
 import { useData } from '../store/DataContext';
 import { useSettings } from '../store/settings';
@@ -231,7 +232,7 @@ function FindCard({ m, ai, busy, onLike, onReject }: { m: RecipeMatch; ai: boole
   const [dx, setDx] = useState(0);
   const start = useRef<number | null>(null);
   const r = m.recipe;
-  const required = r.ingredients.filter((i) => !i.optional);
+  const required = r.ingredients.filter((i) => !i.optional && !isSpice(i));
 
   const down = (e: ReactPointerEvent) => {
     if ((e.target as HTMLElement).closest('button, a')) return;

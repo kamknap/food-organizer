@@ -67,7 +67,7 @@ export const AVOID_OPTIONS: Record<string, () => string[]> = {
   Gluten: () => [...byCategory('pieczywo'), ...byPattern(/^maka|makaron|kuskus|bulgur|kasza manna|panko|tortill|bulk/)],
   Kolendra: () => byPattern(/kolendr/),
   Oliwki: () => byPattern(/oliwk/),
-  'Ostre papryczki': () => byPattern(/chili|jalapeno|sriracha|cayenne|harissa|ostra papryczka/),
+  'Ostre papryczki': () => byPattern(/chili|jalapeno|sriracha|cayenne|harissa|ostra papryczka|papryka.ostra/),
 };
 
 /** W słowniku leżą przy mięsie, ale są roślinne. */

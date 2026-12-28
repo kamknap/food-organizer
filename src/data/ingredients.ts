@@ -120,16 +120,16 @@ export const INGREDIENTS: Ingredient[] = [
     ['pieprz', 'Pieprz', 'szczypta', 4, 50, { staple: true }],
     ['olej', 'Olej', 'łyżka', 9, 60, { staple: true, aliases: ['olej rzepakowy'] }],
     ['oliwa', 'Oliwa z oliwek', 'łyżka', 30, 60, { staple: true }],
-    ['papryka-slodka', 'Papryka słodka mielona', 'łyżeczka', 3, 20, { staple: true }],
+    ['papryka-slodka', 'Papryka słodka mielona', 'łyżeczka', 3, 20, { staple: true, aliases: ['papryka słodka', 'papryka mielona'] }],
     ['papryka-wedzona', 'Papryka wędzona', 'łyżeczka', 4, 20],
     ['oregano', 'Oregano', 'łyżeczka', 3, 20, { staple: true }],
     ['bazylia-suszona', 'Bazylia suszona', 'łyżeczka', 3, 20, { staple: true }],
-    ['czosnek-granulowany', 'Czosnek granulowany', 'łyżeczka', 3, 20, { staple: true }],
-    ['kmin-rzymski', 'Kmin rzymski', 'łyżeczka', 4, 20],
+    ['czosnek-granulowany', 'Czosnek granulowany', 'łyżeczka', 3, 20, { staple: true, aliases: ['czosnek w proszku', 'czosnek suszony'] }],
+    ['kmin-rzymski', 'Kmin rzymski', 'łyżeczka', 4, 20, { aliases: ['kumin', 'cumin', 'kumin mielony'] }],
     ['curry', 'Curry', 'łyżeczka', 4, 20],
     ['garam-masala', 'Garam masala', 'łyżeczka', 5, 20],
-    ['kurkuma', 'Kurkuma', 'łyżeczka', 4, 20],
-    ['cynamon', 'Cynamon', 'łyżeczka', 3, 20],
+    ['kurkuma', 'Kurkuma', 'łyżeczka', 4, 20, { aliases: ['kurkuma mielona'] }],
+    ['cynamon', 'Cynamon', 'łyżeczka', 3, 20, { aliases: ['cynamon mielony'] }],
     ['rozmaryn', 'Rozmaryn', 'łyżeczka', 3, 10],
     ['bazylia-swieza', 'Bazylia świeża', 'opak', 5, 1],
     ['cukier-waniliowy', 'Cukier waniliowy', 'opak', 1, 1],
@@ -205,6 +205,9 @@ export function searchIngredients(query: string, limit = 8): Ingredient[] {
 
 /** Najlepsze dopasowanie dowolnego tekstu (np. „Trochę orzechów włoskich”) do słownika. */
 export function guessIngredient(text: string): Ingredient | undefined {
+  // Dokładna nazwa ma pierwszeństwo: „kumin mielony” to przyprawa, nie mięso mielone.
+  const exact = findExact(text);
+  if (exact) return exact;
   const t = ' ' + normalize(text) + ' ';
   let best: { ing: Ingredient; len: number } | undefined;
   for (const { ing, keys } of index) {
