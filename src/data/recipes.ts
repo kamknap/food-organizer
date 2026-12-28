@@ -528,7 +528,7 @@ export const SEED_RECIPES: Recipe[] = [
       spice('oregano', 1),
     ],
     steps: [
-      'Piekarnik 220°C.',
+      'Piekarnik 220°C góra-dół.',
       'Tortille posmarować koncentratem wymieszanym z oregano.',
       'Posypać serem, dodać szynkę i pieczarki.',
       'Piec 7–8 min na blasze, aż brzegi będą chrupiące.',
@@ -552,7 +552,7 @@ export const SEED_RECIPES: Recipe[] = [
       spice('pieprz', 0.25),
     ],
     steps: [
-      'Piekarnik 200°C.',
+      'Piekarnik 200°C termoobieg.',
       'Batata pokroić w kostkę, wymieszać z oliwą, słodką papryką i połową soli, piec 15 min.',
       'Dołożyć łososia i różyczki brokułu, doprawić solą i pieprzem, skropić cytryną, piec 12–15 min.',
     ],
@@ -576,7 +576,7 @@ export const SEED_RECIPES: Recipe[] = [
       spice('pieprz', 0.25),
     ],
     steps: [
-      'Piekarnik 200°C. Warzywa pokroić, wymieszać z oliwą, oregano, solą i pieprzem, piec 20 min.',
+      'Piekarnik 200°C termoobieg. Warzywa pokroić, wymieszać z oliwą, oregano, solą i pieprzem, piec 20 min.',
       'Bulgur ugotować według opakowania.',
       'Wymieszać z warzywami, pokruszoną fetą i natką.',
     ],

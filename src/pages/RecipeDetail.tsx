@@ -9,6 +9,7 @@ import { requestSpices } from '../lib/aiClient';
 import { boughtAmount, consumeFromFridge, isRequired, matchRecipe, type Consumption } from '../lib/matching';
 import type { RecipeIngredient } from '../lib/types';
 import { MEAL_TYPES, TAGS } from '../lib/types';
+import { ovenModeMissing } from '../lib/oven';
 import { recipeNutrition } from '../lib/nutrition';
 import { amountText, isSpice, mergeSpices, needsSpices } from '../lib/spices';
 import { formatQuantity } from '../lib/units';
@@ -309,6 +310,9 @@ export function RecipeDetail() {
           </li>
         ))}
       </ol>
+      {ovenModeMissing(recipe.steps) && (
+        <p className="muted small">Przepis nie podaje trybu piekarnika. Zwykle chodzi o góra-dół; na termoobiegu ustaw ok. 20°C mniej.</p>
+      )}
 
       {recipe.custom && (
         <div className="actions">

@@ -80,11 +80,14 @@ const DICTIONARY = INGREDIENTS.map((i) => `${i.id}=${i.name}`).join('; ');
 
 const SPICES = `- Podaj wszystkie przyprawy, także sól i pieprz, każdą jako osobny składnik z "ing" ze słownika, "amount" i "optional": true. Jednostka „łyżeczka” (0.25, 0.5, 1, 1.5…), „szczypta” przy śladowych ilościach, „szt” dla liści laurowych, ziela i goździków. Nie pisz „do smaku” i nie łącz kilku przypraw w jeden składnik.`;
 
+const OVEN = `- Przy każdym użyciu piekarnika podaj temperaturę i tryb: „termoobieg” albo „góra-dół” (np. „Piekarnik 180°C góra-dół.”). Temperatura ma pasować do tego trybu.`;
+
 const STYLE = `- Ilości podawaj dla podanej liczby osób. Jednostki tylko z listy: ${UNITS.join(', ')}.
 - W polu "ing" wpisz id składnika ze słownika poniżej, jeśli pasuje; inaczej pusty tekst.
 ${SPICES}
 - W krokach napisz, kiedy dodać przyprawy, po nazwie.
 - Styl zwięzły i minimalistyczny: krótki tytuł, bez wstępu, 3–7 kroków w trybie rozkazującym, jedno krótkie zdanie na krok, temperatury i czasy w treści (np. „Piekarnik 190°C termoobieg.”, „Piec 15–18 min.”).
+${OVEN}
 Przykład stylu kroków: „Górę camemberta naciąć w kratę.”, „Smażyć na mocno rozgrzanej patelni po 3–4 min z każdej strony.”`;
 
 /** Profil z wywiadu: propozycje pasują do niego w około połowie, ograniczenia zawsze. */
@@ -141,6 +144,7 @@ Zasady:
 ${SPICES}
 - W krokach napisz, kiedy dodać przyprawy, po nazwie.
 - Styl zwięzły i minimalistyczny: krótki tytuł, bez wstępu, 3–7 kroków w trybie rozkazującym, jedno krótkie zdanie na krok, temperatury i czasy w treści (np. „Piekarnik 190°C termoobieg.”, „Piec 15–18 min.”).
+${OVEN}
 ${q.exclude?.length ? `- Nie proponuj: ${q.exclude.join(', ')}.\n` : ''}
 Przykład stylu kroków: „Górę camemberta naciąć w kratę.”, „Smażyć na mocno rozgrzanej patelni po 3–4 min z każdej strony.”
 
@@ -267,6 +271,7 @@ function importPrompt(from: string): string {
 - Zachowaj danie, składniki i ilości ze źródła. Przetłumacz na polski, zamień jednostki amerykańskie (cup, oz, lb, tbsp, tsp, °F) na metryczne i łyżki.
 - Jeśli źródło podaje składniki bez ilości, oszacuj typowe ilości. Jeśli brakuje kroków, napisz je na podstawie składników i opisu.
 - W "servings" wpisz, na ile osób jest przepis w źródle (2, jeśli nie podano); ilości mają odpowiadać tej liczbie.
+- Jeśli źródło nie podaje trybu piekarnika, zachowaj temperaturę i wpisz „góra-dół”.
 - Pomiń reklamy, hasztagi, historie autora i komentarze.
 - Jeśli w materiale nie ma żadnego przepisu (ani składników, ani sposobu przygotowania), ustaw "found" na false i zwróć pusty przepis.
 ${STYLE.replace('- Ilości podawaj dla podanej liczby osób. ', '- ')}
