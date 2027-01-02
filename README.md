@@ -53,6 +53,10 @@ Serwer `worker/index.ts` (ten sam Worker co aplikacja) obsługuje `/api/suggest`
 
 Z API korzystają tylko zalogowani użytkownicy (serwer sprawdza token w Supabase). W darmowym planie Google może używać zapytań do ulepszania swoich modeli.
 
+### Nastawnik
+
+[Nastawnik](https://kamknap.github.io/fuji/) (asystent aparatu) korzysta z tego samego klucza przez `/api/nastawnik` (`worker/nastawnik.ts`). W Spiżarni: **Ustawienia → Połącz Nastawnik**. Telefon dostaje przepustkę ważną 180 dni, która działa tylko w tym jednym miejscu. Zmiana `GEMINI_API_KEY` unieważnia wszystkie przepustki.
+
 ## Jak dobierane są dania
 
 Planer, „Znajdź przepis” i listy „Mogę zrobić” / „Dokup” korzystają z historii (`meal_history`): co było wybrane, ugotowane i odrzucone.
