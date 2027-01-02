@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '../Gate';
+import { nastawnikPass } from '../lib/aiClient';
 import { useData } from '../store/DataContext';
 import { useSettings } from '../store/settings';
 import { supabase } from '../store/supabase';
@@ -12,6 +13,7 @@ export function More() {
   const [settings, setSettings] = useSettings();
   const [password, setPassword] = useState('');
   const [pwMsg, setPwMsg] = useState<string | null>(null);
+  const [camMsg, setCamMsg] = useState<string | null>(null);
   const [household, setHousehold] = useState<{ invite_code: string; members: string[] } | null>(null);
 
   useEffect(() => {
@@ -28,6 +30,16 @@ export function More() {
     a.href = URL.createObjectURL(blob);
     a.download = `spizarnia-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
+  };
+
+  const connectCamera = async () => {
+    setCamMsg('Łączę…');
+    try {
+      // Przepustka idzie po znaku #, więc nie trafia do logów żadnego serwera.
+      window.location.href = `https://kamknap.github.io/fuji/#przepustka=${await nastawnikPass()}`;
+    } catch (e) {
+      setCamMsg((e as Error).message);
+    }
   };
 
   return (
@@ -104,6 +116,17 @@ export function More() {
               Wyloguj
             </button>
           </div>
+        </>
+      )}
+
+      {session.mode === 'supabase' && (
+        <>
+          <h2>Nastawnik do aparatu</h2>
+          <p className="muted small">Nastawnik może korzystać z tego samego Gemini co Spiżarnia. Oba zużywają wtedy jeden darmowy limit. Nie dostaje dostępu do Twojego konta ani danych.</p>
+          <button className="btn secondary" onClick={connectCamera}>
+            Połącz Nastawnik
+          </button>
+          {camMsg && <div className="notice">{camMsg}</div>}
         </>
       )}
 

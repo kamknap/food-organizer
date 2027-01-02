@@ -8,6 +8,7 @@ import type { AiRecipe, ImportRequest, ImportResult, ProfileRequest, ProfileResu
 import { MAX_QUESTION, toTurns, type ChatRequest, type ChatResult } from '../src/lib/chat';
 import { isSpiceId } from '../src/data/spices';
 import { fetchSource, findUrl, type Source } from './sources';
+import { ADVICE_SCHEMA, corsHeaders, issuePass, readQuery, validPass } from './nastawnik';
 import { MEAL_TYPES, TAGS, UNITS } from '../src/lib/types';
 
 interface Env {
@@ -410,17 +411,53 @@ ${q.profile ? `\nDomownicy:\n${String(q.profile).slice(0, 4000)}` : ''}`;
   return json(result);
 }
 
+/** Przepustka dla Nastawnika; wydaje ją tylko zalogowany użytkownik (trasa jest w ROUTES). */
+const nastawnikPass = async (_req: Request, env: Env) => json({ pass: await issuePass(env.GEMINI_API_KEY!) });
+
+/** Rady do aparatu. Osobna trasa: inna domena (CORS) i przepustka zamiast logowania. */
+async function nastawnik(req: Request, env: Env): Promise<Response> {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204 });
+  if (req.method !== 'POST') return json({ error: 'Użyj POST' }, 405);
+  if (!env.GEMINI_API_KEY) return json({ error: 'Brak klucza Gemini na serwerze (GEMINI_API_KEY).' }, 503);
+  const pass = /^Bearer (.+)$/.exec(req.headers.get('authorization') ?? '')?.[1] ?? '';
+  if (!(await validPass(pass, env.GEMINI_API_KEY))) return json({ error: 'Przepustka wygasła. Połącz Nastawnik ze Spiżarnią jeszcze raz.' }, 401);
+  const q = await readQuery(req);
+  if (!q) return json({ error: 'Niepełne albo za duże zapytanie.' }, 400);
+  const r = await withFallback<Record<string, unknown>>(
+    env,
+    (model, plain) => ({
+      systemInstruction: { parts: [{ text: q.system }] },
+      contents: [{ role: 'user', parts: [...(q.image ? [{ inlineData: { mimeType: 'image/jpeg', data: q.image } }] : []), { text: q.prompt }] }],
+      generationConfig: {
+        maxOutputTokens: 4096,
+        responseMimeType: 'application/json',
+        ...(plain ? {} : { responseJsonSchema: ADVICE_SCHEMA }),
+        ...(plain || model.startsWith('gemini-2') ? {} : { thinkingConfig: { thinkingLevel: 'low' } }),
+      },
+    }),
+    (raw) => JSON.parse(raw.replace(/^```json\s*|```$/g, '')) as Record<string, unknown>,
+    25_000,
+  );
+  return 'error' in r ? json({ error: r.error }, 502) : json(r.data);
+}
+
 const ROUTES: Record<string, (req: Request, env: Env) => Promise<Response>> = {
   '/api/suggest': suggest,
   '/api/profile': profile,
   '/api/import': importRecipe,
   '/api/spices': spices,
   '/api/chat': chat,
+  '/api/nastawnik-przepustka': nastawnikPass,
 };
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    if (url.pathname === '/api/nastawnik') {
+      const res = await nastawnik(req, env).catch((e: Error) => json({ error: e.message }, 500));
+      for (const [k, v] of Object.entries(corsHeaders(req))) res.headers.set(k, v);
+      return res;
+    }
     const route = ROUTES[url.pathname];
     if (route) {
       if (req.method !== 'POST') return json({ error: 'Użyj POST' }, 405);

@@ -61,3 +61,6 @@ export async function requestSpices(r: Recipe): Promise<RecipeIngredient[]> {
   const data = await post<{ spices?: AiRecipe['ingredients'] }>('/api/spices', body);
   return toIngredients(data.spices ?? []);
 }
+
+/** Przepustka, z którą Nastawnik (asystent aparatu) korzysta z Gemini na naszym serwerze. */
+export const nastawnikPass = async () => (await post<{ pass: string }>('/api/nastawnik-przepustka', {})).pass;
